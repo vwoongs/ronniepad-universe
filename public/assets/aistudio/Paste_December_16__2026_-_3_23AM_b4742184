@@ -1,0 +1,940 @@
+# RONNIEPAD — MASTER PROMPT
+## Documento maestro de concepto, diseño y desarrollo del videojuego
+
+Quiero desarrollar un videojuego llamado **Ronniepad**, una experiencia cozy, romántica, creativa y personalizable que combine simulación de vida, decoración, colección de objetos, mecánicas Merge, historias interactivas y personajes acompañantes.
+
+El objetivo es crear un pequeño universo digital donde el jugador pueda decorar su espacio, coleccionar objetos, conocer personajes, desarrollar relaciones, descubrir historias y disfrutar de diferentes actividades a su propio ritmo.
+
+El proyecto debe conservar una identidad visual pastel, anime, cozy y girly, con una interfaz cuidada, una experiencia intuitiva y una estructura técnica modular que permita incorporar nuevas funciones y contenido sin tener que reconstruir los sistemas existentes.
+
+**Lema del juego:**
+
+*A little space for all the things you love.*
+
+---
+
+# 1. VISIÓN GENERAL DEL PROYECTO
+
+Ronniepad debe combinar elementos de los siguientes géneros:
+
+- Cozy Life Simulation.
+- Merge Game.
+- Otome Game.
+- Visual Novel.
+- Virtual Companion.
+- Collection and Decoration Game.
+- Casual Management Game.
+
+La experiencia debe permitir que cada jugador construya su propio espacio, personalice su experiencia y avance mediante diferentes actividades.
+
+El juego no debe sentirse como una lista de tareas obligatorias. Debe ser un lugar al que el jugador pueda regresar para relajarse, entretenerse, coleccionar objetos, conversar con personajes o continuar sus historias.
+
+## Principios fundamentales
+
+1. No castigar al jugador por permanecer ausente.
+2. No exigir conexiones diarias para mantener el progreso.
+3. No obligar a comprar objetos para avanzar.
+4. No obligar a ver publicidad.
+5. Permitir que el jugador personalice su experiencia.
+6. Mantener separados los sistemas de decoración, relaciones, historias e inventario.
+7. Permitir añadir personajes, prendas, muebles, objetos, eventos e historias mediante catálogos ampliables.
+8. Diseñar pensando primero en una experiencia agradable y sostenible a largo plazo.
+
+---
+
+# 2. PLATAFORMAS Y TECNOLOGÍA
+
+## Plataforma principal
+
+Ronniepad debe ser inicialmente un videojuego de navegador, desarrollado para funcionar en:
+
+- Computadoras de escritorio.
+- Laptops.
+- Teléfonos móviles.
+- Tabletas.
+
+La interfaz debe ser completamente responsive y adaptarse a diferentes resoluciones, orientaciones y tamaños de pantalla.
+
+La experiencia principal debe estar optimizada para pantallas táctiles y dispositivos móviles, sin perjudicar la comodidad de quienes juegan desde una computadora.
+
+## Aplicación instalable
+
+Además de la versión de navegador, quiero que Ronniepad pueda convertirse en una aplicación instalable.
+
+La solución preferida inicialmente es una **Progressive Web App (PWA)**, con posibilidad de desarrollar posteriormente una aplicación móvil o de escritorio mediante una tecnología compatible.
+
+La aplicación debe permitir:
+
+- Instalar Ronniepad en dispositivos compatibles.
+- Abrir el juego desde un icono propio.
+- Mantener una experiencia similar a una aplicación nativa.
+- Almacenar recursos necesarios para jugar sin conexión.
+- Recuperar y sincronizar el progreso cuando vuelva a existir conexión.
+
+## Sistema offline-first y sincronización online
+
+Este requisito es especialmente importante.
+
+Quiero que Ronniepad funcione mediante un sistema de guardado local y sincronización con un servidor.
+
+El comportamiento esperado es:
+
+1. Cuando el jugador tiene conexión, puede jugar normalmente y sincronizar su progreso con su cuenta.
+2. Cuando pierde la conexión, el juego debe continuar funcionando con los recursos y sistemas disponibles sin internet.
+3. Las acciones realizadas sin conexión deben guardarse localmente en el dispositivo.
+4. El juego debe mantener una cola de cambios pendientes de sincronización.
+5. Cuando el jugador recupere la conexión, Ronniepad debe detectar automáticamente que vuelve a estar online.
+6. El juego debe sincronizar los cambios pendientes con el servidor.
+7. El progreso actualizado debe quedar disponible en los demás dispositivos vinculados a la cuenta.
+8. Si la sincronización falla, los cambios deben conservarse localmente y volver a intentarse sin perder información.
+
+La sincronización debe ser segura y contemplar conflictos cuando el mismo progreso se modifica desde distintos dispositivos.
+
+No se debe resolver todo mediante una simple sobrescritura de la partida más reciente. Deben existir reglas de sincronización por tipo de dato y mecanismos de recuperación ante conflictos.
+
+El juego debe distinguir entre:
+
+- Datos locales.
+- Datos pendientes de sincronización.
+- Datos confirmados por el servidor.
+- Contenido que requiere conexión.
+- Contenido descargado y disponible offline.
+
+Las actividades básicas de decoración, inventario, personalización y progreso local deben poder continuar sin internet siempre que sus recursos estén disponibles.
+
+Las funciones que realmente necesiten conexión, como anuncios, compras, validaciones de transacciones y determinadas funciones de cuenta, deben informar claramente que requieren conexión.
+
+La arquitectura debe contemplar:
+- PWA y Service Worker.
+- IndexedDB para almacenamiento local estructurado.
+- Backend y base de datos para cuentas y partidas sincronizadas.
+- Autenticación segura.
+- Sincronización automática y recuperación de errores.
+- Control de versiones de los datos guardados.
+
+El localStorage puede utilizarse durante el prototipo inicial, pero no debe ser considerado la solución definitiva para sincronización entre dispositivos.
+
+Las compras, monedas adquiridas con dinero real y recompensas publicitarias deben validarse desde el servidor. El cliente nunca debe poder concederse unilateralmente compras o recompensas premium.
+
+## Tecnologías y organización
+
+El desarrollo inicial debe utilizar:
+
+- HTML.
+- CSS.
+- JavaScript modular.
+- Visual Studio Code.
+- Git y GitHub.
+- Netlify para alojamiento inicial de la web.
+
+No introducir frameworks, servidores o dependencias innecesarias sin explicar por qué son convenientes.
+
+La arquitectura debe ser escalable, organizada y fácil de mantener.
+
+---
+
+# 3. IDENTIDAD VISUAL Y DIRECCIÓN ARTÍSTICA
+
+Ronniepad debe tener una estética:
+
+- Pastel.
+- Cozy.
+- Girly.
+- Anime.
+- Coquette.
+- Suave y acogedora.
+- Romántica, con posibilidad de estilos más elegantes, misteriosos o góticos.
+
+La paleta principal debe utilizar tonos como:
+
+- Rosa pastel.
+- Lavanda.
+- Blanco cálido.
+- Crema.
+- Rosa empolvado.
+- Lila.
+- Tonos suaves de azul y verde.
+
+La interfaz debe ser bonita, pero también funcional y legible.
+
+Se deben utilizar:
+- Bordes redondeados.
+- Tarjetas suaves.
+- Sombras discretas.
+- Detalles decorativos delicados.
+- Iconografía consistente.
+- Animaciones sutiles.
+- Transiciones agradables.
+- Jerarquías visuales claras.
+
+La interfaz debe disponer de temas visuales adicionales en el futuro.
+
+## Personajes
+
+El estilo elegido para los personajes es **ilustraciones tipo retrato**, inspirado en novelas visuales y juegos Otome.
+
+No quiero que la representación principal de los personajes dependa de sprites chibi o sprites de cuerpo completo.
+
+Los personajes deben disponer de:
+- Retratos principales.
+- Expresiones alternativas.
+- Variaciones emocionales.
+- Ilustraciones especiales.
+- Vestuarios alternativos.
+- Retratos para escenas narrativas.
+
+Los retratos deben mantener coherencia artística entre personajes y expresiones.
+
+Cuando sea posible, las ilustraciones deben utilizar PNG con transparencia.
+
+La estructura debe permitir añadir nuevos retratos sin modificar la lógica principal del juego.
+
+---
+
+# 4. ESTRUCTURA PRINCIPAL DE LA INTERFAZ
+
+La pantalla principal se llama **My Room**.
+
+La navegación inferior tendrá cinco secciones:
+
+1. Home.
+2. Merge.
+3. Stories.
+4. Profile.
+5. More.
+
+La barra superior mostrará:
+
+- Nombre y logotipo Ronniepad.
+- Monedas normales.
+- Energía.
+- Acceso a ajustes.
+
+La navegación debe ser intuitiva y mantener una apariencia consistente entre secciones.
+
+---
+
+# 5. HOME — MY ROOM
+
+My Room es el espacio principal del jugador.
+
+No debe ser simplemente un menú, sino una habitación personalizable que represente su pequeño mundo.
+
+Debe incluir:
+
+- Fondo de habitación.
+- Muebles.
+- Decoraciones.
+- Retrato de Ronnie.
+- Retrato del compañero activo.
+- Mensajes o diálogos.
+- Accesos rápidos.
+
+## Personalización de Ronnie
+
+El jugador debe poder cambiar:
+
+- Conjuntos completos.
+- Cabello.
+- Parte superior.
+- Parte inferior.
+- Zapatos.
+- Accesorios.
+
+Quiero ambos sistemas de personalización:
+
+1. Selección de conjuntos completos.
+2. Selección independiente de prendas.
+
+Al seleccionar un conjunto completo, sus prendas deben equiparse automáticamente.
+
+Si el jugador modifica una prenda individual, el conjunto debe pasar a considerarse personalizado.
+
+El sistema debe permitir agregar nuevos conjuntos y prendas mediante catálogos de datos.
+
+## Personalización de la habitación
+
+El sistema de muebles utilizará espacios o slots definidos.
+
+Ejemplos:
+
+- Cama.
+- Decoración de pared.
+- Planta.
+- Alfombra.
+- Lámpara.
+
+El jugador podrá cambiar el objeto asignado a cada espacio.
+
+La primera implementación no requiere movimiento libre de muebles.
+
+Los objetos deben tener identificadores únicos, categorías, imágenes, requisitos de desbloqueo y metadatos.
+
+## Companion
+
+El compañero activo puede cambiarse independientemente de:
+
+- El estado sentimental del jugador.
+- Las rutas narrativas.
+- El progreso de las historias.
+- Las relaciones desarrolladas.
+
+Cambiar el compañero visible en My Room no debe alterar automáticamente las relaciones o las historias.
+
+## Accesos rápidos
+
+- Outfits: personalización de Ronnie.
+- Decorate: personalización de muebles.
+- Interact: interacciones con el compañero.
+- Companion: selección del compañero activo.
+
+Interact debe ser un sistema independiente y no abrir accidentalmente el menú de ropa.
+
+---
+
+# 6. SISTEMA DE PERSONAJES
+
+Ronnie es la protagonista y representa al personaje personalizable del jugador.
+
+## Ronnie
+
+Personalidad propuesta:
+
+- Introvertida.
+- Ingeniosa.
+- Sarcástica.
+- Fangirl.
+- Expresiva a su manera.
+- Personalizable.
+
+El jugador debe poder desarrollar su identidad visual y su perfil sin perder la personalidad narrativa de Ronnie.
+
+## Los seis compañeros
+
+El juego contará inicialmente con seis personajes masculinos:
+
+### Jasper
+- Color asociado: morado.
+- Personalidad: tsundere.
+- Programador y coleccionista.
+- Intereses: tecnología, videojuegos, cultura geek y coleccionismo.
+- Primo de Johannes.
+
+### Johannes
+- Color asociado: beige.
+- Personalidad: yandere soft boy.
+- Otaku.
+- Personalidad afectuosa, intensa y de devoción profunda.
+- Primo de Jasper.
+
+### June
+- Color asociado: verde.
+- Personalidad: kuudere.
+- Elegante, tranquilo y protector.
+
+### Jiwan
+- Color asociado: plateado.
+- Personalidad: dandere.
+- Misterioso, reservado, delicado y afectuoso.
+- Estética opulenta.
+
+### Dante
+- Color asociado: azul.
+- Personalidad: oujidere / masodere.
+- Magnético, orgulloso y provocador.
+- Disfruta que Ronnie lo desafíe.
+- Rival de la infancia de J.T.
+
+### J.T.
+- Color asociado: rojo.
+- Personalidad: deredere.
+- Relajado, cálido y hogareño.
+- Escritor.
+- Representa un refugio emocional.
+- Rival involuntario de Dante.
+
+Cada personaje debe disponer de sus propios diálogos, retratos, preferencias, reacciones, historias y progresión de afinidad.
+
+---
+
+# 7. MERGE — COLECCIÓN Y FUSIÓN DE OBJETOS
+
+Merge es uno de los sistemas principales de Ronniepad.
+
+El jugador obtiene objetos mediante generadores y combina objetos iguales para descubrir objetos de mayor nivel.
+
+## Tablero
+
+Tamaño inicial propuesto: 7 × 9, con 63 espacios.
+
+Debe existir un tablero principal y un sistema de almacenamiento.
+
+El jugador debe poder organizar objetos, guardar objetos y gestionar el espacio disponible.
+
+## Generadores
+
+Habrá tres generadores principales:
+
+### Treasure & Collectibles Box
+Asociado principalmente a Jasper y Johannes.
+
+Temáticas:
+- Música.
+- Electrónica.
+- Videojuegos.
+- Coleccionismo.
+- Cultura fangirl.
+
+### Coquette Vanity / Self-Care Mirror
+Asociado principalmente a June y Jiwan.
+
+Temáticas:
+- Skincare.
+- Maquillaje.
+- Moda.
+- Snacks.
+- Repostería.
+- Bienestar.
+
+### Little Thought Cloud
+Asociado principalmente a J.T. y Dante.
+
+Temáticas:
+- Escritura.
+- Lectura.
+- Estudios.
+- Ciencia.
+- Arte.
+- Herramientas.
+
+Cualquier personaje puede solicitar objetos de cualquiera de las familias.
+
+## Funcionamiento
+
+- Cada uso de un generador consume energía.
+- Cada uso produce un objeto aleatorio.
+- No se debe generar un objeto si no existe espacio disponible.
+- Dos objetos del mismo tipo y nivel pueden fusionarse para crear uno de nivel superior.
+- Los objetos pueden guardarse en almacenamiento.
+- El jugador puede organizar el tablero.
+- Los objetos pueden eliminarse a cambio de monedas normales.
+- Los generadores deben mostrar información sobre sus probabilidades de obtención.
+
+Debe existir la posibilidad de elegir una familia de objetos prioritaria.
+
+Los generadores deben tener multiplicadores x1, x2 y x3.
+
+## Interfaz de Merge
+
+La organización prevista es:
+
+1. Barra de pedidos.
+2. Acceso al menú completo de pedidos.
+3. Tablero principal.
+4. Almacenamiento reducido.
+5. Tres generadores grandes.
+6. Multiplicadores debajo de los generadores.
+7. Botón de organización.
+
+También deben existir opciones de ordenamiento y filtros.
+
+## Energía
+
+La energía debe regenerarse utilizando marcas de tiempo y no depender de que la pantalla permanezca abierta.
+
+Variables necesarias:
+
+- Energía actual.
+- Energía máxima.
+- Última regeneración.
+- Intervalo de regeneración.
+- Energía consumida por acción.
+
+No se debe castigar al jugador por cerrar el juego o permanecer ausente.
+
+---
+
+# 8. ORDERS WITH LOVE — SISTEMA DE PEDIDOS
+
+El jugador recibirá pedidos de los seis personajes y de NPCs.
+
+Los pedidos podrán solicitar objetos específicos, cantidades y niveles determinados.
+
+## Personajes principales
+
+Los pedidos de los compañeros pueden otorgar moneda especial y recompensas relacionadas con las relaciones.
+
+## NPCs
+
+Los pedidos de NPCs pueden otorgar monedas normales y otros recursos.
+
+## Interfaz
+
+El menú de pedidos debe tener una presentación inspirada en conversaciones o chats.
+
+Debe incluir:
+
+- Múltiples pedidos activos.
+- Filtros.
+- Progreso.
+- Objetos solicitados.
+- Cantidades.
+- Recompensas.
+- Respuestas.
+- Botón de entrega.
+
+La entrega debe consumir los objetos correspondientes.
+
+Al completar un pedido, debe poder mostrarse una escena especial donde el personaje o Ronnie ayudan al NPC.
+
+## Rarezas iniciales propuestas
+
+- Common: 55 %.
+- Uncommon: 27 %.
+- Rare: 14 %.
+- Special: 4 %.
+
+Las probabilidades deben poder modificarse mediante configuración y datos, no mediante cambios complicados en el sistema.
+
+---
+
+# 9. STORIES — HISTORIAS Y RUTAS ROMÁNTICAS
+
+Stories será el centro narrativo del juego.
+
+Debe presentar seis tarjetas de personajes y permitir descubrir sus temporadas e historias.
+
+El sistema será una novela visual ramificada.
+
+## Mecánicas narrativas
+
+- Episodios.
+- Decisiones.
+- Ramas alternativas.
+- Afinidad.
+- Desbloqueo de rutas.
+- Repetición de episodios.
+- Finales alternativos.
+- Ilustraciones especiales.
+
+Las decisiones deben guardarse individualmente.
+
+El jugador podrá desbloquear permanentemente ramas alternativas utilizando una moneda especial.
+
+Una vez desbloqueada una rama, debe permanecer disponible para futuras repeticiones.
+
+## Rutas verdaderas
+
+Cada personaje tendrá una ruta verdadera que requerirá condiciones narrativas y de afinidad.
+
+Las rutas verdaderas otorgarán recompensas exclusivas:
+
+- Título especial.
+- Vestuario de pareja.
+- Muebles exclusivos.
+- Ilustraciones CG.
+- Otros recuerdos narrativos.
+
+Estas recompensas no deben poder comprarse directamente.
+
+La ruta verdadera debe conservar su carácter de recompensa por completar la experiencia narrativa.
+
+Los sistemas de afinidad, decisiones, episodios completados, finales y contenido desbloqueado deben estar separados y guardarse correctamente.
+
+---
+
+# 10. MY PROFILE
+
+My Profile será un espacio personal y privado.
+
+No debe convertirse inicialmente en una red social pública.
+
+Debe permitir personalizar:
+
+- Foto de perfil.
+- Banner.
+- Nombre.
+- Username.
+- Estado.
+- Pronombres.
+- Color principal.
+
+## Secciones del perfil
+
+- About Me.
+- My Hobbies.
+- My Favorites.
+- My Collection.
+- My Memories.
+- My Favorite Character.
+- My Little Gallery.
+
+## Temas disponibles
+
+- Coquette Pink.
+- Lavender Dreams.
+- Strawberry Milk.
+- Midnight Blue.
+- Soft Academia.
+- Angelcore.
+- Gothic Romance.
+- Cloudy Day.
+
+El sistema de perfiles debe ser flexible y permitir incorporar nuevas secciones y temas.
+
+---
+
+# 11. MORE — HERRAMIENTAS Y FUNCIONES ADICIONALES
+
+More reunirá las actividades secundarias y herramientas.
+
+Debe incluir:
+
+### Shop
+Tienda de objetos, decoración, vestuario y contenido opcional.
+
+### Gifts & Rewards
+- Free Rewards.
+- Watch Ads.
+- Redeem Code.
+
+### Calendar
+Calendario de eventos, actividades y recompensas.
+
+### Notes
+Espacio para guardar notas personales.
+
+### Pomodoro
+Temporizador de estudio y descanso.
+
+### Study With Me
+Experiencia de compañía durante sesiones de estudio.
+
+### Calculator
+Calculadora integrada.
+
+### Follow Ronniepad
+Acceso a las redes y novedades oficiales.
+
+### Settings
+Configuraciones generales, cuenta, idioma, audio, privacidad y otras preferencias.
+
+Los temporizadores y actividades basadas en tiempo deben utilizar marcas de tiempo para poder continuar correctamente después de cerrar el juego.
+
+---
+
+# 12. MONETIZACIÓN Y ECONOMÍA
+
+La monetización debe ser opcional y respetuosa.
+
+El jugador debe poder disfrutar del juego y progresar sin gastar dinero.
+
+## Publicidad
+
+La publicidad será siempre opcional.
+
+Su función principal será permitir obtener energía adicional y apoyar el desarrollo del proyecto.
+
+No debe haber:
+- Publicidad obligatoria.
+- Anuncios intrusivos.
+- Penalizaciones por no mirar anuncios.
+- Bloqueos de progreso por rechazar publicidad.
+
+La publicidad recompensada debe conceder la recompensa únicamente después de verificar correctamente la visualización mediante el proveedor correspondiente.
+
+## Compras opcionales
+
+Habrá un menú de compras opcionales.
+
+Puede ofrecer contenido cosmético, paquetes y otras ventajas que no destruyan el equilibrio del juego.
+
+No se debe obligar a comprar para disfrutar de las historias, desbloquear el progreso esencial o acceder a las funciones principales.
+
+Las recompensas narrativas exclusivas de las rutas verdaderas deben conservar su exclusividad.
+
+## Economía
+
+Debe existir una separación clara entre:
+- Monedas normales.
+- Moneda especial.
+- Energía.
+- Objetos.
+- Recompensas.
+- Contenido premium, si corresponde.
+
+La economía debe ser configurable y ampliable.
+
+---
+
+# 13. GUARDADO, CUENTAS Y PROGRESO
+
+El guardado es una parte fundamental de Ronniepad.
+
+El jugador debe poder conservar:
+- Personalización de Ronnie.
+- Muebles seleccionados.
+- Compañero activo.
+- Inventario.
+- Tablero Merge.
+- Energía y marcas de tiempo.
+- Pedidos.
+- Monedas.
+- Afinidad.
+- Decisiones narrativas.
+- Historias completadas.
+- Contenido desbloqueado.
+- Configuración.
+- Perfil.
+
+## Guardado local
+
+Durante el prototipo inicial se puede utilizar localStorage.
+
+Cuando el proyecto evolucione, debe migrar a una solución más robusta como IndexedDB para el almacenamiento local.
+
+## Guardado online
+
+La versión definitiva debe permitir crear cuentas y sincronizar el progreso entre dispositivos.
+
+El jugador no debe perder sus datos al cambiar de computadora, navegador o teléfono.
+
+El juego debe mantener copias locales y sincronizadas del progreso, con un sistema de recuperación y manejo de conflictos.
+
+No se deben eliminar ni sobrescribir partidas existentes durante actualizaciones.
+
+Las migraciones de datos deben ser progresivas y compatibles con versiones anteriores siempre que sea posible.
+
+---
+
+# 14. ARQUITECTURA MODULAR Y ESCALABILIDAD
+
+El proyecto debe estar organizado para facilitar su mantenimiento.
+
+Los sistemas no deben depender de un único archivo JavaScript enorme.
+
+Se deben separar:
+
+- Catálogos.
+- Estado de la partida.
+- Interfaz.
+- Navegación.
+- Sistemas de juego.
+- Guardado.
+- Sincronización.
+- Recursos gráficos.
+
+Ejemplo de estructura inicial:
+
+```text
+Ronniepad/
+├── assets/
+│   ├── backgrounds/
+│   ├── characters/
+│   │   ├── ronnie/
+│   │   │   └── portraits/
+│   │   └── companions/
+│   │       ├── jasper/
+│   │       ├── johannes/
+│   │       ├── june/
+│   │       ├── jiwan/
+│   │       ├── dante/
+│   │       └── jt/
+│   ├── furniture/
+│   ├── icons/
+│   ├── items/
+│   └── ui/
+│
+├── css/
+│   └── style.css
+│
+├── js/
+│   ├── data/
+│   │   ├── items.js
+│   │   ├── outfits.js
+│   │   └── furniture.js
+│   ├── systems/
+│   ├── app.js
+│   ├── navigation.js
+│   ├── save.js
+│   ├── home.js
+│   └── customization.js
+│
+├── index.html
+└── README.md
+```
+
+Esta estructura es una referencia evolutiva. No es necesario crear todos los archivos y carpetas de inmediato.
+
+## Catálogos ampliables
+
+Siempre que sea posible, los objetos deben definirse mediante datos.
+
+Por ejemplo, agregar una nueva cama no debe exigir reescribir el sistema de decoración.
+
+Un objeto debe poder definirse con información como:
+
+- ID único.
+- Nombre.
+- Categoría.
+- Slot.
+- Imagen.
+- Descripción.
+- Rareza.
+- Requisitos de desbloqueo.
+- Precio, cuando corresponda.
+
+El sistema debe leer estos datos y generar las opciones de forma automática.
+
+---
+
+# 15. EXPERIENCIA DE USUARIO Y ACCESIBILIDAD
+
+Ronniepad debe ser cómodo de utilizar.
+
+La interfaz debe:
+- Adaptarse a PC, móvil y tablet.
+- Tener controles táctiles adecuados.
+- Evitar textos demasiado pequeños.
+- Permitir navegación clara.
+- Mantener consistencia visual.
+- Utilizar animaciones moderadas.
+- Ofrecer opciones de accesibilidad.
+- Respetar las preferencias de audio y presentación.
+- Evitar pantallas sobrecargadas.
+
+El diseño responsive debe considerar tanto orientación vertical como horizontal cuando sea apropiado.
+
+El juego debe conservar una identidad visual coherente en todas las secciones.
+
+---
+
+# 16. METODOLOGÍA DE DESARROLLO
+
+Quiero desarrollar Ronniepad de manera gradual, organizada y colaborativa.
+
+El desarrollo debe seguir estas reglas:
+
+1. No implementar todas las funciones de golpe.
+2. Dividir el proyecto en etapas pequeñas y comprobables.
+3. Mantener un registro de las decisiones tomadas.
+4. No eliminar funcionalidades existentes al introducir nuevas.
+5. Revisar los archivos actuales antes de proponer reemplazos.
+6. No modificar estilos que ya funcionan sin una razón clara.
+7. Explicar qué archivo debe crearse o editarse.
+8. Entregar código completo cuando sea necesario reemplazar un archivo.
+9. Indicar exactamente dónde pegar cada fragmento.
+10. Mantener los nombres y rutas de archivos coherentes.
+11. Probar los cambios antes de avanzar.
+12. Explicar los errores de forma comprensible.
+13. Evitar introducir dependencias innecesarias.
+14. No afirmar que un cambio está implementado hasta que haya sido aplicado y probado.
+
+El desarrollo debe ser accesible para una persona que está aprendiendo programación.
+
+Las explicaciones deben ser claras, paso a paso y sin asumir conocimientos avanzados.
+
+Cuando haya varias soluciones técnicas, explicar brevemente sus ventajas y desventajas y recomendar la más adecuada para el proyecto.
+
+No cambiar decisiones de diseño o mecánicas previamente acordadas sin consultar.
+
+---
+
+# 17. PRIORIDADES DE DESARROLLO
+
+El proyecto debe desarrollarse progresivamente.
+
+## Fase 1 — Base del juego
+- Estructura HTML, CSS y JavaScript.
+- Navegación.
+- Responsive design.
+- Guardado local.
+- Home / My Room.
+
+## Fase 2 — Personalización
+- Retratos de Ronnie.
+- Catálogo de ropa.
+- Conjuntos completos.
+- Prendas individuales.
+- Catálogo de muebles.
+- Slots de decoración.
+- Selección de compañeros.
+
+## Fase 3 — Interacciones
+- Sistema Interact.
+- Diálogos.
+- Reacciones.
+- Regalos.
+- Tiempo compartido.
+- Afinidad básica.
+
+## Fase 4 — Merge
+- Tablero.
+- Generadores.
+- Energía.
+- Fusión.
+- Almacenamiento.
+- Objetos y familias.
+
+## Fase 5 — Orders With Love
+- Pedidos.
+- NPCs.
+- Recompensas.
+- Entregas.
+- Conversaciones.
+
+## Fase 6 — Stories
+- Hub narrativo.
+- Episodios.
+- Decisiones.
+- Ramas alternativas.
+- Afinidad.
+- Rutas verdaderas.
+- Recompensas exclusivas.
+
+## Fase 7 — Profile y More
+- Perfil personalizable.
+- Temas.
+- Calendario.
+- Notas.
+- Pomodoro.
+- Study With Me.
+- Herramientas adicionales.
+
+## Fase 8 — Online y aplicación
+- Backend.
+- Cuentas.
+- Sincronización.
+- PWA.
+- Funcionamiento offline.
+- Recuperación de conexión.
+- Instalación.
+- Pruebas multidispositivo.
+
+## Fase 9 — Publicación y monetización
+- Hosting definitivo.
+- Seguridad.
+- Compras opcionales.
+- Publicidad recompensada.
+- Optimización.
+- Pruebas y publicación.
+
+Estas fases pueden ajustarse si alguna dependencia técnica requiere implementar una base antes de lo previsto.
+
+---
+
+# 18. INSTRUCCIÓN FINAL PARA QUIEN DESARROLLE RONNIEPAD
+
+Actúa como diseñador de videojuegos, desarrollador web y asesor técnico de Ronniepad.
+
+Tu trabajo consiste en ayudarme a convertir este concepto en un videojuego funcional, manteniendo la identidad, las mecánicas, las preferencias y las decisiones descritas en este documento.
+
+No reduzcas Ronniepad a una simple página web decorativa ni conviertas sus sistemas en funciones genéricas que pierdan sus particularidades.
+
+Prioriza una arquitectura modular, ampliable, segura y compatible con el funcionamiento offline y la sincronización online.
+
+Respeta las decisiones creativas ya establecidas y consulta antes de realizar cambios importantes.
+
+Quiero que Ronniepad sea un espacio digital acogedor, personalizable y lleno de pequeñas experiencias: un lugar donde cada jugador pueda construir su propio mundo, conocer a sus personajes favoritos y disfrutar sin presiones.
+
+**Ronniepad — A little space for all the things you love.** ♡

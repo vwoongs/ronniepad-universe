@@ -1,0 +1,280 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBoundedList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen;
+    }
+
+    function isShortStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidUserKeys(data) {
+      return data.size() == 68 &&
+      data.keys().hasOnly([
+        'userId', 'displayName', 'username', 'bioStatus', 'pronouns',
+        'aboutMe', 'hobbies', 'favorites', 'favoriteCharacterId',
+        'profileThemeId', 'activeCompanionId', 'equippedOutfitId',
+        'equippedHairId', 'equippedTopId', 'equippedBottomId',
+        'equippedShoesId', 'equippedAccessoryId', 'bedFurnitureId',
+        'wallFurnitureId', 'plantFurnitureId', 'rugFurnitureId',
+        'lampFurnitureId', 'coins', 'gems', 'energy', 'maxEnergy',
+        'lastEnergyEpochMs', 'playerLevel', 'playerXp', 'lastDailyGiftDate',
+        'pomodoroSessions', 'pomodoroEndEpochMs', 'pomodoroMode',
+        'unlockedOutfits', 'unlockedFurniture', 'unlockedCGs',
+        'unlockedTitles', 'equippedTitle', 'redeemedCodes',
+        'soundEnabled', 'animationsEnabled',
+        'showRonnie', 'showCompanion', 'companionOutfits',
+        'unlockedStickers', 'placedStickers',
+        'preferredCurrencyId', 'volumeLevel', 'largeTextEnabled',
+        'highContrastEnabled', 'themeShadeMode', 'themeAccentId',
+        'ronnieSkinId', 'profileIconType', 'profileIconValue',
+        'profileBannerType', 'profileBannerValue', 'relationshipMode',
+        'relationshipCompanionId', 'relationshipCustomText', 'blogSubtitle',
+        'aboutTitle', 'hobbiesTitle', 'favoritesTitle',
+        'customSectionTitle', 'customSectionBody',
+        'createdAt', 'updatedAt'
+      ]);
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId == request.auth.uid &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+        data.username is string && data.username.size() >= 1 && data.username.size() <= 30 &&
+        data.bioStatus is string && data.bioStatus.size() <= 120 &&
+        data.pronouns is string && data.pronouns.size() <= 30 &&
+        data.aboutMe is string && data.aboutMe.size() <= 200 &&
+        data.hobbies is string && data.hobbies.size() <= 200 &&
+        data.favorites is string && data.favorites.size() <= 200 &&
+        data.favoriteCharacterId is string && data.profileThemeId is string &&
+        data.activeCompanionId is string &&
+        data.ronnieSkinId is string && data.ronnieSkinId.size() <= 40 &&
+        data.profileIconType in ['skin', 'character', 'local'] &&
+        data.profileIconValue is string && data.profileIconValue.size() <= 100 &&
+        data.profileBannerType in ['preset', 'cg', 'local'] &&
+        data.profileBannerValue is string && data.profileBannerValue.size() <= 100 &&
+        data.relationshipMode is string && data.relationshipMode.size() <= 40 &&
+        data.relationshipCompanionId is string && data.relationshipCompanionId.size() <= 40 &&
+        data.relationshipCustomText is string && data.relationshipCustomText.size() <= 120 &&
+        data.blogSubtitle is string && data.blogSubtitle.size() <= 80 &&
+        data.aboutTitle is string && data.aboutTitle.size() <= 40 &&
+        data.hobbiesTitle is string && data.hobbiesTitle.size() <= 40 &&
+        data.favoritesTitle is string && data.favoritesTitle.size() <= 40 &&
+        data.customSectionTitle is string && data.customSectionTitle.size() <= 40 &&
+        data.customSectionBody is string && data.customSectionBody.size() <= 300;
+    }
+
+    function isValidUserRoom(data) {
+      return data.equippedOutfitId is string && data.equippedHairId is string &&
+        data.equippedTopId is string && data.equippedBottomId is string &&
+        data.equippedShoesId is string && data.equippedAccessoryId is string &&
+        data.bedFurnitureId is string && data.wallFurnitureId is string &&
+        data.plantFurnitureId is string && data.rugFurnitureId is string &&
+        data.lampFurnitureId is string &&
+        data.showRonnie is bool && data.showCompanion is bool &&
+        data.companionOutfits is list && data.companionOutfits.size() <= 30 &&
+        data.unlockedStickers is list && data.unlockedStickers.size() <= 100 &&
+        data.placedStickers is list && data.placedStickers.size() <= 40;
+    }
+
+    function isValidUserEconomy(data) {
+      return data.coins is int && data.coins >= 0 && data.coins <= 100000000 &&
+        data.gems is int && data.gems >= 0 && data.gems <= 10000000 &&
+        data.energy is int && data.energy >= 0 && data.energy <= 1000 &&
+        data.maxEnergy is int && data.maxEnergy >= 10 && data.maxEnergy <= 1000 &&
+        data.lastEnergyEpochMs is int && data.lastEnergyEpochMs >= 0 &&
+        data.playerLevel is int && data.playerLevel >= 1 && data.playerLevel <= 999 &&
+        data.playerXp is int && data.playerXp >= 0 && data.playerXp <= 1000000 &&
+        data.lastDailyGiftDate is string &&
+        data.pomodoroSessions is int && data.pomodoroSessions >= 0 &&
+        data.pomodoroEndEpochMs is int && data.pomodoroEndEpochMs >= 0 &&
+        data.pomodoroMode in ['study', 'short_break', 'long_break'] &&
+        data.unlockedOutfits is list && data.unlockedOutfits.size() <= 100 &&
+        data.unlockedFurniture is list && data.unlockedFurniture.size() <= 100 &&
+        data.unlockedCGs is list && data.unlockedCGs.size() <= 100 &&
+        data.unlockedTitles is list && data.unlockedTitles.size() <= 50 &&
+        data.equippedTitle is string &&
+        data.redeemedCodes is list && data.redeemedCodes.size() <= 100 &&
+        data.soundEnabled is bool && data.animationsEnabled is bool &&
+        data.preferredCurrencyId is string &&
+        data.volumeLevel is int && data.volumeLevel >= 0 && data.volumeLevel <= 100 &&
+        data.largeTextEnabled is bool && data.highContrastEnabled is bool &&
+        data.themeShadeMode in ['light', 'medium', 'dark'] &&
+        data.themeAccentId is string &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserState(data) {
+      return isValidUserKeys(data) &&
+        isValidUserProfile(data) &&
+        isValidUserRoom(data) &&
+        isValidUserEconomy(data);
+    }
+
+    function isValidBoardCell(data) {
+      return data.keys().hasAll(['row', 'col', 'chainId', 'tier', 'storageSlot', 'updatedAt']) &&
+      data.keys().hasOnly(['row', 'col', 'chainId', 'tier', 'storageSlot', 'updatedAt']) &&
+      data.row is int && data.col is int &&
+      data.storageSlot is bool &&
+      (
+        (!data.storageSlot && data.row >= 0 && data.row <= 8 && data.col >= 0 && data.col <= 6) ||
+        (data.storageSlot && data.row >= 0 && data.row <= 99 && data.col >= 0 && data.col <= 99)
+      ) &&
+      data.chainId is string && data.chainId.size() >= 1 && data.chainId.size() <= 50 &&
+      data.tier is int && data.tier >= 1 && data.tier <= 10 &&
+      data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCompanionProgress(data) {
+      return data.size() == 9 &&
+      data.keys().hasOnly([
+        'companionId', 'affinityPoints', 'affinityLevel',
+        'completedEpisodes', 'unlockedBranches', 'savedChoices',
+        'trueRouteCompleted', 'specialCoins', 'updatedAt'
+      ]) &&
+      data.companionId is string && data.companionId.size() >= 1 && data.companionId.size() <= 40 &&
+      data.affinityPoints is int && data.affinityPoints >= 0 && data.affinityPoints <= 100000 &&
+      data.affinityLevel is int && data.affinityLevel >= 1 && data.affinityLevel <= 100 &&
+      isBoundedList(data.completedEpisodes, 100) &&
+      isBoundedList(data.unlockedBranches, 100) &&
+      isBoundedList(data.savedChoices, 200) &&
+      data.trueRouteCompleted is bool &&
+      data.specialCoins is int && data.specialCoins >= 0 && data.specialCoins <= 10000000 &&
+      data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLoveOrder(data) {
+      return data.keys().hasAll([
+        'requesterId', 'specialOrder', 'requiredItemKeys',
+        'rewardType', 'rewardAmount', 'affinityReward', 'completed',
+        'templateId', 'cooldownUntilEpochMs',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'requesterId', 'specialOrder', 'requiredItemKeys',
+        'rewardType', 'rewardAmount', 'affinityReward', 'completed',
+        'templateId', 'cooldownUntilEpochMs',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.requesterId is string && data.requesterId.size() >= 1 && data.requesterId.size() <= 40 &&
+      data.specialOrder is bool &&
+      isBoundedList(data.requiredItemKeys, 6) &&
+      data.rewardType in ['coins', 'gems', 'boy_coin'] &&
+      data.rewardAmount is int && data.rewardAmount >= 1 && data.rewardAmount <= 10000 &&
+      data.affinityReward is int && data.affinityReward >= 0 && data.affinityReward <= 500 &&
+      data.completed is bool &&
+      data.templateId is string && data.templateId.size() <= 60 &&
+      data.cooldownUntilEpochMs is int && data.cooldownUntilEpochMs >= 0 &&
+      data.createdAt is timestamp && data.createdAt <= request.time &&
+      data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPlayerNote(data) {
+      return data.keys().hasAll(['title', 'content', 'pinned', 'createdAt', 'updatedAt']) &&
+      data.keys().hasOnly(['title', 'content', 'pinned', 'createdAt', 'updatedAt']) &&
+      data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+      data.content is string && data.content.size() <= 2000 &&
+      data.pinned is bool &&
+      data.createdAt is timestamp && data.createdAt <= request.time &&
+      data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['txType', 'productId', 'gemsGranted', 'coinsGranted', 'energyGranted', 'createdAt']) &&
+      data.keys().hasOnly(['txType', 'productId', 'gemsGranted', 'coinsGranted', 'energyGranted', 'createdAt']) &&
+      data.txType in ['rewarded_ad', 'iap', 'daily_gift', 'redeem_code'] &&
+      data.productId is string && data.productId.size() >= 1 && data.productId.size() <= 80 &&
+      data.gemsGranted is int && data.gemsGranted >= 0 && data.gemsGranted <= 100000 &&
+      data.coinsGranted is int && data.coinsGranted >= 0 && data.coinsGranted <= 1000000 &&
+      data.energyGranted is int && data.energyGranted >= 0 && data.energyGranted <= 1000 &&
+      data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidId(userId) && isValidUserState(incoming());
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserState(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /boardCells/{cellId} {
+        allow get: if isOwner(userId) && isValidId(cellId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(cellId) && isValidBoardCell(incoming());
+        allow update: if isOwner(userId) && isValidId(cellId) && isValidBoardCell(incoming());
+        allow delete: if isOwner(userId) && isValidId(cellId);
+      }
+
+      match /companions/{companionId} {
+        allow get: if isOwner(userId) && isValidId(companionId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(companionId) && isValidCompanionProgress(incoming());
+        allow update: if isOwner(userId) && isValidId(companionId) && isValidCompanionProgress(incoming());
+        allow delete: if isOwner(userId) && isValidId(companionId);
+      }
+
+      match /orders/{orderId} {
+        allow get: if isOwner(userId) && isValidId(orderId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(orderId) && isValidLoveOrder(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(orderId) &&
+                         isValidLoveOrder(incoming()) &&
+                         !existing().completed &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(orderId);
+      }
+
+      match /notes/{noteId} {
+        allow get: if isOwner(userId) && isValidId(noteId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(noteId) && isValidPlayerNote(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(noteId) &&
+                         isValidPlayerNote(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'pinned', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(noteId);
+      }
+
+      match /transactions/{txId} {
+        allow get: if isOwner(userId) && isValidId(txId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(txId) && isValidTransaction(incoming());
+        allow update, delete: if false;
+      }
+    }
+  }
+}

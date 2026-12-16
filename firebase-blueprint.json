@@ -1,0 +1,215 @@
+{
+  "entities": {
+    "UserState": {
+      "title": "UserState",
+      "description": "Root player state including profile, customization, room slots, economy, and timers. Clients submit FieldValue.serverTimestamp() for createdAt and updatedAt.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "username": { "type": "string" },
+        "bioStatus": { "type": "string" },
+        "pronouns": { "type": "string" },
+        "aboutMe": { "type": "string" },
+        "hobbies": { "type": "string" },
+        "favorites": { "type": "string" },
+        "favoriteCharacterId": { "type": "string" },
+        "profileThemeId": { "type": "string" },
+        "activeCompanionId": { "type": "string" },
+        "equippedOutfitId": { "type": "string" },
+        "equippedHairId": { "type": "string" },
+        "equippedTopId": { "type": "string" },
+        "equippedBottomId": { "type": "string" },
+        "equippedShoesId": { "type": "string" },
+        "equippedAccessoryId": { "type": "string" },
+        "bedFurnitureId": { "type": "string" },
+        "wallFurnitureId": { "type": "string" },
+        "plantFurnitureId": { "type": "string" },
+        "rugFurnitureId": { "type": "string" },
+        "lampFurnitureId": { "type": "string" },
+        "coins": { "type": "integer" },
+        "gems": { "type": "integer" },
+        "energy": { "type": "integer" },
+        "maxEnergy": { "type": "integer" },
+        "lastEnergyEpochMs": { "type": "integer" },
+        "playerLevel": { "type": "integer" },
+        "playerXp": { "type": "integer" },
+        "lastDailyGiftDate": { "type": "string" },
+        "pomodoroSessions": { "type": "integer" },
+        "pomodoroEndEpochMs": { "type": "integer" },
+        "pomodoroMode": { "type": "string", "enum": ["study", "short_break", "long_break"] },
+        "unlockedOutfits": { "type": "array" },
+        "unlockedFurniture": { "type": "array" },
+        "unlockedCGs": { "type": "array" },
+        "unlockedTitles": { "type": "array" },
+        "equippedTitle": { "type": "string" },
+        "redeemedCodes": { "type": "array" },
+        "soundEnabled": { "type": "boolean" },
+        "animationsEnabled": { "type": "boolean" },
+        "showRonnie": { "type": "boolean" },
+        "showCompanion": { "type": "boolean" },
+        "companionOutfits": { "type": "array" },
+        "unlockedStickers": { "type": "array" },
+        "placedStickers": { "type": "array" },
+        "preferredCurrencyId": { "type": "string" },
+        "volumeLevel": { "type": "integer" },
+        "largeTextEnabled": { "type": "boolean" },
+        "highContrastEnabled": { "type": "boolean" },
+        "themeShadeMode": { "type": "string", "enum": ["light", "medium", "dark"] },
+        "themeAccentId": { "type": "string" },
+        "ronnieSkinId": { "type": "string" },
+        "profileIconType": { "type": "string", "enum": ["skin", "character", "local"] },
+        "profileIconValue": { "type": "string" },
+        "profileBannerType": { "type": "string", "enum": ["preset", "cg", "local"] },
+        "profileBannerValue": { "type": "string" },
+        "relationshipMode": { "type": "string" },
+        "relationshipCompanionId": { "type": "string" },
+        "relationshipCustomText": { "type": "string" },
+        "blogSubtitle": { "type": "string" },
+        "aboutTitle": { "type": "string" },
+        "hobbiesTitle": { "type": "string" },
+        "favoritesTitle": { "type": "string" },
+        "customSectionTitle": { "type": "string" },
+        "customSectionBody": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "displayName", "username", "bioStatus", "pronouns",
+        "aboutMe", "hobbies", "favorites", "favoriteCharacterId",
+        "profileThemeId", "activeCompanionId", "equippedOutfitId",
+        "equippedHairId", "equippedTopId", "equippedBottomId",
+        "equippedShoesId", "equippedAccessoryId", "bedFurnitureId",
+        "wallFurnitureId", "plantFurnitureId", "rugFurnitureId",
+        "lampFurnitureId", "coins", "gems", "energy", "maxEnergy",
+        "lastEnergyEpochMs", "playerLevel", "playerXp", "lastDailyGiftDate",
+        "pomodoroSessions", "pomodoroEndEpochMs", "pomodoroMode",
+        "unlockedOutfits", "unlockedFurniture", "unlockedCGs",
+        "unlockedTitles", "equippedTitle", "redeemedCodes",
+        "soundEnabled", "animationsEnabled",
+        "showRonnie", "showCompanion", "companionOutfits",
+        "unlockedStickers", "placedStickers",
+        "preferredCurrencyId", "volumeLevel", "largeTextEnabled",
+        "highContrastEnabled", "themeShadeMode", "themeAccentId",
+        "ronnieSkinId", "profileIconType", "profileIconValue",
+        "profileBannerType", "profileBannerValue", "relationshipMode",
+        "relationshipCompanionId", "relationshipCustomText", "blogSubtitle",
+        "aboutTitle", "hobbiesTitle", "favoritesTitle",
+        "customSectionTitle", "customSectionBody",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "BoardCell": {
+      "title": "BoardCell",
+      "description": "Single merge board or storage slot item.",
+      "type": "object",
+      "properties": {
+        "row": { "type": "integer" },
+        "col": { "type": "integer" },
+        "chainId": { "type": "string" },
+        "tier": { "type": "integer" },
+        "storageSlot": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["row", "col", "chainId", "tier", "storageSlot", "updatedAt"]
+    },
+    "CompanionProgress": {
+      "title": "CompanionProgress",
+      "description": "Affinity and branching story progression for one romantic companion.",
+      "type": "object",
+      "properties": {
+        "companionId": { "type": "string" },
+        "affinityPoints": { "type": "integer" },
+        "affinityLevel": { "type": "integer" },
+        "completedEpisodes": { "type": "array" },
+        "unlockedBranches": { "type": "array" },
+        "savedChoices": { "type": "array" },
+        "trueRouteCompleted": { "type": "boolean" },
+        "specialCoins": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "companionId", "affinityPoints", "affinityLevel",
+        "completedEpisodes", "unlockedBranches", "savedChoices",
+        "trueRouteCompleted", "specialCoins", "updatedAt"
+      ]
+    },
+    "LoveOrder": {
+      "title": "LoveOrder",
+      "description": "Orders With Love chat request from a companion or NPC.",
+      "type": "object",
+      "properties": {
+        "requesterId": { "type": "string" },
+        "specialOrder": { "type": "boolean" },
+        "requiredItemKeys": { "type": "array" },
+        "rewardType": { "type": "string", "enum": ["coins", "gems", "boy_coin"] },
+        "rewardAmount": { "type": "integer" },
+        "affinityReward": { "type": "integer" },
+        "completed": { "type": "boolean" },
+        "templateId": { "type": "string" },
+        "cooldownUntilEpochMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "requesterId", "specialOrder", "requiredItemKeys",
+        "rewardType", "rewardAmount", "affinityReward", "completed",
+        "templateId", "cooldownUntilEpochMs",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "PlayerNote": {
+      "title": "PlayerNote",
+      "description": "Personal player note stored in the More -> Notes tool.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "pinned": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "content", "pinned", "createdAt", "updatedAt"]
+    },
+    "EconomyTransaction": {
+      "title": "EconomyTransaction",
+      "description": "Append-only idempotent record of rewarded ads, IAP purchases, daily gifts, and redeemed codes.",
+      "type": "object",
+      "properties": {
+        "txType": { "type": "string", "enum": ["rewarded_ad", "iap", "daily_gift", "redeem_code"] },
+        "productId": { "type": "string" },
+        "gemsGranted": { "type": "integer" },
+        "coinsGranted": { "type": "integer" },
+        "energyGranted": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["txType", "productId", "gemsGranted", "coinsGranted", "energyGranted", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserState" },
+      "description": "Root state document owned by authenticated user."
+    },
+    "/users/{userId}/boardCells/{cellId}": {
+      "schema": { "$ref": "#/entities/BoardCell" },
+      "description": "Cells on the 7x9 merge board and storage tray."
+    },
+    "/users/{userId}/companions/{companionId}": {
+      "schema": { "$ref": "#/entities/CompanionProgress" },
+      "description": "Affinity, unlocked branches, and true route progress per companion."
+    },
+    "/users/{userId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/LoveOrder" },
+      "description": "Active and completed Orders With Love requests."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/PlayerNote" },
+      "description": "Personal notes created in More -> Notes."
+    },
+    "/users/{userId}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/EconomyTransaction" },
+      "description": "Immutable economy reward and purchase records."
+    }
+  }
+}

@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Ronniepad</string>
+    <string name="welcome_eyebrow">A little space for all the things you love.</string>
+    <string name="welcome_title">Welcome to Ronniepad ♡</string>
+    <string name="welcome_subtitle">Tu pequeño espacio está tomando forma.</string>
+    <string name="sign_in_google">Iniciar sesión con Google</string>
+    <string name="admob_rewarded_ad_unit_id" translatable="false">ca-app-pub-3940256099942544/5224354917</string>
+</resources>
