@@ -9,9 +9,16 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -65,11 +73,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -77,16 +89,19 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ronniepad.R
 import com.example.ronniepad.data.catalog.CompanionsCatalog
 import com.example.ronniepad.data.catalog.MergeCatalog
+import com.example.ronniepad.data.local.ThemeAppearancePrefs
 import com.example.ronniepad.model.BoardCellDoc
 import com.example.ronniepad.model.LoveOrderDoc
 import com.example.ronniepad.model.MergeGeneratorDef
 import com.example.ronniepad.model.UserStateDoc
 import com.example.ronniepad.ui.components.RonniepadPatternBackground
+import com.example.ronniepad.ui.components.ronniepadButtonBrush
 import com.example.ronniepad.ui.theme.EnergyAmberColor
 import com.example.ronniepad.ui.theme.LocalRonniepadAppearance
 import com.example.ronniepad.ui.theme.LocalRonniepadPalette
@@ -94,6 +109,7 @@ import com.example.ronniepad.ui.theme.MintSuccess
 import com.example.ronniepad.ui.viewmodel.BoardSortOrder
 import com.example.ronniepad.ui.viewmodel.OrderCompletionCelebration
 import com.example.ronniepad.ui.viewmodel.RonniepadViewModel
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -113,6 +129,7 @@ fun MergeScreen(
     celebration: OrderCompletionCelebration?,
     canFulfill: (LoveOrderDoc) -> Boolean,
     onCellTap: (row: Int, col: Int, isStorage: Boolean) -> Unit,
+    onCellDrag: (sourceRow: Int, sourceCol: Int, targetRow: Int, targetCol: Int) -> Unit = { _, _, _, _ -> },
     onMoveSelectedToStorage: () -> Unit,
     onGenerate: (String) -> Unit,
     onMultiplierChange: (Int) -> Unit,
@@ -122,7 +139,8 @@ fun MergeScreen(
     onDeliverOrder: (LoveOrderDoc) -> Unit,
     onRejectOrder: (LoveOrderDoc) -> Unit,
     onDismissCelebration: () -> Unit,
-    onWatchEnergyAd: () -> Unit
+    onWatchEnergyAd: () -> Unit,
+    onUpdateAppearance: ((ThemeAppearancePrefs) -> ThemeAppearancePrefs) -> Unit = {}
 ) {
     val palette = LocalRonniepadPalette.current
     val appearance = LocalRonniepadAppearance.current
@@ -326,39 +344,146 @@ fun MergeScreen(
                 val cellSize = minOf(availW / cols, availH / rows).coerceIn(18.dp, 54.dp)
                 val boardWidth = cellSize * cols + gridGap * (cols - 1) + framePad * 2
 
-                Surface(
-                    modifier = Modifier
-                        .width(boardWidth)
-                        .testTag("merge_board_7x9"),
-                    shape = RoundedCornerShape(18.dp),
-                    color = palette.surface.copy(alpha = 0.92f),
-                    border = BorderStroke(1.5.dp, palette.border),
-                    shadowElevation = 2.dp
-                ) {
-                    Column(
-                        modifier = Modifier.padding(framePad),
-                        verticalArrangement = Arrangement.spacedBy(gridGap)
+                val density = LocalDensity.current
+                val cellSizePx = with(density) { cellSize.toPx() }
+                val gapPx = with(density) { gridGap.toPx() }
+                val framePadPx = with(density) { framePad.toPx() }
+                val stepPx = cellSizePx + gapPx
+
+                var dragSourcePos by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+                var dragBoardOffset by remember { mutableStateOf(Offset.Zero) }
+                var hoverTargetPos by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+
+                fun pointerToTargetCell(boardPt: Offset): Pair<Int, Int> {
+                    val col = ((boardPt.x - framePadPx) / stepPx).toInt().coerceIn(0, cols - 1)
+                    val row = ((boardPt.y - framePadPx) / stepPx).toInt().coerceIn(0, rows - 1)
+                    return row to col
+                }
+
+                Box(modifier = Modifier.width(boardWidth)) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("merge_board_7x9"),
+                        shape = RoundedCornerShape(18.dp),
+                        color = palette.surface.copy(alpha = 0.92f),
+                        border = BorderStroke(1.5.dp, palette.border),
+                        shadowElevation = 2.dp
                     ) {
-                        for (r in 0 until rows) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(gridGap)
-                            ) {
-                                for (c in 0 until cols) {
-                                    val cell = boardMap[r to c]
-                                    val cellId = "r${r}_c${c}"
-                                    MergeBoardCell(
-                                        cell = cell,
-                                        selected = selectedCellId == cellId,
-                                        cellSize = cellSize,
-                                        onClick = {
-                                            if (appearance.hapticFeedbackEnabled) {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        Column(
+                            modifier = Modifier.padding(framePad),
+                            verticalArrangement = Arrangement.spacedBy(gridGap)
+                        ) {
+                            for (r in 0 until rows) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(gridGap)
+                                ) {
+                                    for (c in 0 until cols) {
+                                        val cell = boardMap[r to c]
+                                        val cellId = "r${r}_c${c}"
+                                        val isDragSrc = dragSourcePos == (r to c)
+                                        val srcCell = dragSourcePos?.let { boardMap[it] }
+                                        val hoverTint: Color? = if (hoverTargetPos == (r to c) && dragSourcePos != (r to c) && srcCell != null) {
+                                            when {
+                                                cell == null -> palette.primary
+                                                cell.chainId == srcCell.chainId &&
+                                                    cell.tier == srcCell.tier &&
+                                                    cell.tier < MergeCatalog.maxTier(srcCell.chainId) -> MintSuccess
+                                                else -> Color(0xFFF59E0B)
                                             }
-                                            onCellTap(r, c, false)
-                                        },
-                                        onInfoClick = { tapped -> infoItemCell = tapped }
-                                    )
+                                        } else null
+
+                                        MergeBoardCell(
+                                            cell = cell,
+                                            selected = selectedCellId == cellId,
+                                            isDraggedSource = isDragSrc,
+                                            hoverHighlightColor = hoverTint,
+                                            cellSize = cellSize,
+                                            onClick = {
+                                                if (appearance.hapticFeedbackEnabled) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                }
+                                                onCellTap(r, c, false)
+                                            },
+                                            onInfoClick = { tapped -> infoItemCell = tapped },
+                                            onDragStart = { localPt ->
+                                                val boardPt = Offset(
+                                                    framePadPx + c * stepPx + localPt.x,
+                                                    framePadPx + r * stepPx + localPt.y
+                                                )
+                                                dragSourcePos = r to c
+                                                dragBoardOffset = boardPt
+                                                hoverTargetPos = pointerToTargetCell(boardPt)
+                                                if (appearance.hapticFeedbackEnabled) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                }
+                                            },
+                                            onDragMove = { localPt ->
+                                                val boardPt = Offset(
+                                                    framePadPx + c * stepPx + localPt.x,
+                                                    framePadPx + r * stepPx + localPt.y
+                                                )
+                                                dragBoardOffset = boardPt
+                                                hoverTargetPos = pointerToTargetCell(boardPt)
+                                            },
+                                            onDragEnd = { localPt ->
+                                                val boardPt = Offset(
+                                                    framePadPx + c * stepPx + localPt.x,
+                                                    framePadPx + r * stepPx + localPt.y
+                                                )
+                                                val (tr, tc) = pointerToTargetCell(boardPt)
+                                                dragSourcePos = null
+                                                hoverTargetPos = null
+                                                if (appearance.hapticFeedbackEnabled) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                }
+                                                onCellDrag(r, c, tr, tc)
+                                            },
+                                            onDragCancel = {
+                                                dragSourcePos = null
+                                                hoverTargetPos = null
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Floating dragged piece preview following the player's finger
+                    val draggedCell = dragSourcePos?.let { boardMap[it] }
+                    if (draggedCell != null) {
+                        val tierDef = MergeCatalog.tierDef(draggedCell.chainId, draggedCell.tier.toInt())
+                        if (tierDef != null) {
+                            Surface(
+                                modifier = Modifier
+                                    .offset {
+                                        IntOffset(
+                                            (dragBoardOffset.x - cellSizePx * 0.55f).roundToInt(),
+                                            (dragBoardOffset.y - cellSizePx * 0.65f).roundToInt()
+                                        )
+                                    }
+                                    .size(cellSize * 1.15f),
+                                shape = RoundedCornerShape(10.dp),
+                                color = palette.surface.copy(alpha = 0.96f),
+                                border = BorderStroke(2.dp, palette.primary),
+                                shadowElevation = 8.dp
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    if (tierDef.spriteRes != null) {
+                                        Image(
+                                            painter = painterResource(id = tierDef.spriteRes),
+                                            contentDescription = null,
+                                            modifier = Modifier.fillMaxSize().padding(3.dp),
+                                            contentScale = ContentScale.Fit
+                                        )
+                                    } else {
+                                        Text(
+                                            text = tierDef.emoji,
+                                            fontSize = (cellSize.value * 0.54f).coerceIn(13f, 26f).sp
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -492,16 +617,38 @@ fun MergeScreen(
                 }
 
                 MergeCatalog.generators.forEach { gen ->
+                    val genInteraction = remember(gen.id) { MutableInteractionSource() }
                     Card(
                         modifier = Modifier
                             .weight(1.1f)
                             .height(58.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .clickable {
-                                if (appearance.hapticFeedbackEnabled) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                }
-                                onGenerate(gen.id)
+                            .indication(genInteraction, LocalIndication.current)
+                            .pointerInput(gen.id, appearance.hapticFeedbackEnabled) {
+                                detectTapGestures(
+                                    onPress = { offset ->
+                                        val press = PressInteraction.Press(offset)
+                                        genInteraction.emit(press)
+                                        val released = tryAwaitRelease()
+                                        genInteraction.emit(
+                                            if (released) PressInteraction.Release(press)
+                                            else PressInteraction.Cancel(press)
+                                        )
+                                    },
+                                    onTap = { offset ->
+                                        if (offset.x >= size.width * 0.74f && offset.y <= size.height * 0.36f) {
+                                            infoGenerator = gen
+                                        } else {
+                                            if (appearance.hapticFeedbackEnabled) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            }
+                                            onGenerate(gen.id)
+                                        }
+                                    },
+                                    onLongPress = {
+                                        infoGenerator = gen
+                                    }
+                                )
                             }
                             .testTag("gen_${gen.id}"),
                         shape = RoundedCornerShape(14.dp),
@@ -509,19 +656,10 @@ fun MergeScreen(
                         border = BorderStroke(1.5.dp, Color(gen.accentHex).copy(alpha = 0.65f))
                     ) {
                         Box(modifier = Modifier.fillMaxSize()) {
-                            IconButton(
-                                onClick = { infoGenerator = gen },
-                                modifier = Modifier.align(Alignment.TopEnd)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Info,
-                                    contentDescription = "Info de ${gen.title}",
-                                    tint = palette.textSecondary,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                            }
                             Column(
-                                modifier = Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = 2.dp),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 3.dp, vertical = 2.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
                             ) {
@@ -548,6 +686,25 @@ fun MergeScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                            }
+                            Surface(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 2.dp, end = 2.dp)
+                                    .size(14.dp)
+                                    .testTag("gen_info_${gen.id}"),
+                                shape = CircleShape,
+                                color = palette.surfaceVariant.copy(alpha = 0.92f),
+                                border = BorderStroke(0.5.dp, palette.border.copy(alpha = 0.7f))
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Info,
+                                        contentDescription = "Info de ${gen.title}",
+                                        tint = palette.textSecondary,
+                                        modifier = Modifier.size(10.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -618,6 +775,7 @@ fun MergeScreen(
                 ) {
                     listOf(1, 2, 3).forEach { m ->
                         val active = multiplier == m
+                        val pillBrush = if (active) ronniepadButtonBrush(palette, appearance) else SolidColor(Color.Transparent)
                         Surface(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -625,11 +783,13 @@ fun MergeScreen(
                                 .clickable { onMultiplierChange(m) }
                                 .testTag("mult_x$m"),
                             shape = RoundedCornerShape(50),
-                            color = if (active) palette.primary else Color.Transparent
+                            color = Color.Transparent
                         ) {
                             Box(
                                 contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 5.dp)
+                                modifier = Modifier
+                                    .background(pillBrush)
+                                    .padding(horizontal = 13.dp, vertical = 5.dp)
                             ) {
                                 Text(
                                     text = "x$m",
@@ -689,7 +849,7 @@ fun MergeScreen(
                         Column {
                             Text(tierDef.name, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
                             Text(
-                                text = "${chain.familyName} • ${chain.rarity.label}",
+                                text = "${chain.familyName} • ${tierDef.rarity.label}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(chain.accentHex)
                             )
@@ -805,7 +965,8 @@ fun MergeScreen(
                 nowEpochMs = nowEpochMs,
                 canFulfill = canFulfill,
                 onConfirmDeliverOrder = onDeliverOrder,
-                onRejectOrder = onRejectOrder
+                onRejectOrder = onRejectOrder,
+                onUpdateAppearance = onUpdateAppearance
             )
         }
     }
@@ -825,7 +986,13 @@ private fun MergeBoardCell(
     selected: Boolean,
     cellSize: Dp,
     onClick: () -> Unit,
-    onInfoClick: (BoardCellDoc) -> Unit
+    onInfoClick: (BoardCellDoc) -> Unit,
+    isDraggedSource: Boolean = false,
+    hoverHighlightColor: Color? = null,
+    onDragStart: ((Offset) -> Unit)? = null,
+    onDragMove: ((Offset) -> Unit)? = null,
+    onDragEnd: ((Offset) -> Unit)? = null,
+    onDragCancel: (() -> Unit)? = null
 ) {
     val palette = LocalRonniepadPalette.current
     val appearance = LocalRonniepadAppearance.current
@@ -842,34 +1009,83 @@ private fun MergeBoardCell(
             .size(cellSize)
             .scale(scale)
             .clip(RoundedCornerShape(8.dp))
-            .pointerInput(cell) {
-                detectTapGestures(
-                    onTap = { offset ->
-                        if (cell != null && offset.x >= size.width * 0.62f && offset.y <= size.height * 0.42f) {
-                            onInfoClick(cell)
-                        } else {
-                            onClick()
+            .pointerInput(cell?.id, onDragStart != null) {
+                if (onDragStart == null) {
+                    detectTapGestures(
+                        onTap = { offset ->
+                            if (cell != null && offset.x >= size.width * 0.62f && offset.y <= size.height * 0.42f) {
+                                onInfoClick(cell)
+                            } else {
+                                onClick()
+                            }
+                        },
+                        onLongPress = {
+                            if (cell != null) onInfoClick(cell)
                         }
-                    },
-                    onLongPress = {
-                        if (cell != null) {
-                            onInfoClick(cell)
+                    )
+                } else {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        if (cell == null) {
+                            val up = waitForUpOrCancellation()
+                            if (up != null) onClick()
+                            return@awaitEachGesture
+                        }
+                        var dragged = false
+                        var lastPos = down.position
+                        val downTime = System.currentTimeMillis()
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (change == null) {
+                                if (dragged) onDragCancel?.invoke()
+                                break
+                            }
+                            if (!change.pressed) {
+                                if (dragged) {
+                                    onDragEnd?.invoke(lastPos)
+                                } else {
+                                    val heldMs = System.currentTimeMillis() - downTime
+                                    if (heldMs >= 420L) {
+                                        onInfoClick(cell)
+                                    } else if (down.position.x >= size.width * 0.62f && down.position.y <= size.height * 0.42f) {
+                                        onInfoClick(cell)
+                                    } else {
+                                        onClick()
+                                    }
+                                }
+                                break
+                            }
+                            val delta = change.position - down.position
+                            if (!dragged && delta.getDistance() > viewConfiguration.touchSlop) {
+                                dragged = true
+                                onDragStart.invoke(change.position)
+                            }
+                            if (dragged) {
+                                change.consume()
+                                lastPos = change.position
+                                onDragMove?.invoke(change.position)
+                            }
                         }
                     }
-                )
+                }
             },
         shape = RoundedCornerShape(8.dp),
         color = when {
+            hoverHighlightColor != null -> hoverHighlightColor.copy(alpha = 0.24f)
             selected -> palette.primary.copy(alpha = 0.24f)
             cell != null -> Color(chain?.accentHex ?: 0xFFF3E8FF).copy(alpha = 0.22f)
             else -> palette.surfaceVariant.copy(alpha = 0.44f)
         },
         border = BorderStroke(
-            width = if (selected) 2.dp else 1.dp,
-            color = if (selected) palette.primary else palette.border.copy(alpha = 0.85f)
+            width = if (selected || hoverHighlightColor != null) 2.dp else 1.dp,
+            color = hoverHighlightColor ?: if (selected) palette.primary else palette.border.copy(alpha = 0.85f)
         )
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.alpha(if (isDraggedSource) 0.24f else 1f)
+        ) {
             if (cell != null && tierDef != null) {
                 if (tierDef.spriteRes != null) {
                     Image(

@@ -30,16 +30,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Collections
-import androidx.compose.material.icons.filled.CollectionsBookmark
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -50,6 +51,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -63,37 +65,59 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.ronniepad.R
 import com.example.ronniepad.data.catalog.CompanionsCatalog
 import com.example.ronniepad.data.catalog.CustomizationCatalog
 import com.example.ronniepad.data.local.ProfileMediaStorage
+import com.example.ronniepad.data.local.ProfilePostsRules
+import com.example.ronniepad.data.local.ProfileTwitterPost
 import com.example.ronniepad.model.CompanionInfo
 import com.example.ronniepad.model.CompanionProgressDoc
 import com.example.ronniepad.model.UserStateDoc
+import com.example.ronniepad.ui.components.RonniepadActionButton
+import com.example.ronniepad.ui.components.RonniepadCollapsibleCard
 import com.example.ronniepad.ui.components.RonniepadPatternBackground
 import com.example.ronniepad.ui.theme.AllRonniepadThemeAccents
+import com.example.ronniepad.ui.theme.LocalRonniepadBoyColors
 import com.example.ronniepad.ui.theme.LocalRonniepadPalette
 import com.example.ronniepad.ui.theme.RonniepadProfileThemes
+import com.example.ronniepad.ui.theme.effectiveColor
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProfileScreen(
     user: UserStateDoc,
     companionsProgress: Map<String, CompanionProgressDoc>,
+    posts: List<ProfileTwitterPost> = emptyList(),
+    hiddenGalleryImages: Set<String> = emptySet(),
+    boyCustomStatuses: Map<String, String> = emptyMap(),
+    onToggleHideGalleryItem: (String) -> Unit = {},
+    onSetAllGalleryHidden: ((List<String>, Boolean) -> Unit)? = null,
+    onCreatePost: (body: String, tag: String, imageFileName: String) -> Boolean = { _, _, _ -> false },
+    onUpdatePost: (postId: String, body: String, tag: String, imageFileName: String) -> Unit = { _, _, _, _ -> },
+    onDeletePost: (String) -> Unit = {},
+    onTogglePostPin: (String) -> Unit = {},
+    onTogglePostLike: (String) -> Unit = {},
+    onTogglePostRepost: (String) -> Unit = {},
+    onTogglePostBookmark: (String) -> Unit = {},
+    onShowMessage: (String) -> Unit = {},
     onSelectTheme: (String) -> Unit,
     onSelectBoyThemeAccent: (String) -> Unit,
     onSelectRonnieSkin: (String) -> Unit,
     onUpdateProfileMedia: (iconType: String, iconValue: String, bannerType: String, bannerValue: String) -> Unit,
     onUpdateRelationship: (mode: String, companionId: String, customText: String) -> Unit,
+    onSetBoyRelationshipStatus: (companionId: String, statusText: String) -> Unit = { _, _ -> },
+    onUpdateUsername: ((String) -> Unit)? = null,
+    onUpdateDisplayName: ((String) -> Unit)? = null,
     onUpdateProfile: (
         displayName: String,
         username: String,
@@ -114,15 +138,20 @@ fun ProfileScreen(
 ) {
     val palette = LocalRonniepadPalette.current
     val context = LocalContext.current
-    val favComp = CompanionsCatalog.byId(user.favoriteCharacterId)
+    val maxPosts = ProfilePostsRules.maxPostsForLevel(user.playerLevel)
+    val canCreateMorePosts = posts.size < maxPosts
     val completedBoys = remember(companionsProgress) {
         CompanionsCatalog.companions.filter { companionsProgress[it.id]?.trueRouteCompleted == true }
     }
 
     var showEditBlogDialog by remember { mutableStateOf(false) }
+    var showEditUsernameDialog by remember { mutableStateOf(false) }
+    var showEditCharacterNameDialog by remember { mutableStateOf(false) }
     var showMediaStudioDialog by remember { mutableStateOf(false) }
     var showRelationshipDialog by remember { mutableStateOf(false) }
     var showReadOnlyPreview by remember { mutableStateOf(false) }
+    var showPostComposer by remember { mutableStateOf(false) }
+    var editingPost by remember { mutableStateOf<ProfileTwitterPost?>(null) }
     var inspectedBoy by remember { mutableStateOf<CompanionInfo?>(null) }
 
     val avatarPicker = rememberLauncherForActivityResult(
@@ -154,37 +183,17 @@ fun ProfileScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-        // Blog Hero Header Card (Banner + Avatar + Blog Title + Clickable Situación Sentimental)
-        item {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 700.dp),
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = palette.surface),
-                border = BorderStroke(1.dp, palette.border)
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(126.dp)
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(palette.primary.copy(alpha = 0.4f), palette.secondary.copy(alpha = 0.35f))
-                                )
-                            )
-                    ) {
-                        ProfileBannerImage(
-                            user = user,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        Row(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
+            // 1. Facebook-style Profile Hero Card (Cover + Overlapping Avatar + Quick Metrics + Actions)
+            item {
+                ProfileFacebookHeaderCard(
+                    user = user,
+                    postsCount = posts.size,
+                    maxPosts = maxPosts,
+                    modifier = Modifier.widthIn(max = 700.dp),
+                    onEditDisplayNameClick = { showEditCharacterNameDialog = true },
+                    onEditUsernameClick = { showEditUsernameDialog = true },
+                    topRightOverlay = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             OutlinedButton(
                                 onClick = { showReadOnlyPreview = true },
                                 modifier = Modifier
@@ -199,7 +208,7 @@ fun ProfileScreen(
                             ) {
                                 Icon(Icons.Filled.Visibility, contentDescription = "Vista previa", modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Vista")
+                                Text("Vista", textAlign = TextAlign.Center)
                             }
                             OutlinedButton(
                                 onClick = { showEditBlogDialog = true },
@@ -213,166 +222,86 @@ fun ProfileScreen(
                                 ),
                                 contentPadding = PaddingValues(horizontal = 10.dp)
                             ) {
-                                Icon(Icons.Filled.Edit, contentDescription = "Editar blog", modifier = Modifier.size(16.dp))
+                                Icon(Icons.Filled.Edit, contentDescription = "Editar perfil", modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Editar")
+                                Text("Editar", textAlign = TextAlign.Center)
                             }
                         }
-                    }
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        ProfileAvatarImage(
-                            user = user,
-                            size = 86.dp,
-                            borderColor = palette.primary
-                        )
-                        Text(
-                            text = user.displayName,
-                            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                            color = palette.textPrimary
-                        )
-                        Text(
-                            text = "@${user.username} • ${user.pronouns}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textSecondary
-                        )
-                        if (user.blogSubtitle.isNotBlank()) {
-                            Text(
-                                text = user.blogSubtitle,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = palette.primary
-                            )
-                        }
-                        if (user.equippedTitle.isNotBlank()) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = palette.primary.copy(alpha = 0.14f)
-                            ) {
-                                Text(
-                                    text = user.equippedTitle,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = palette.primary,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = palette.surfaceVariant,
-                            border = BorderStroke(1.dp, palette.border)
+                    },
+                    actionsContent = {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = user.bioStatus,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = palette.textPrimary,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                            )
-                        }
-
-                        // Situación sentimental card (Love and Deepspace style + clickable @Boy tag!)
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 4.dp),
-                            shape = RoundedCornerShape(18.dp),
-                            color = favComp.signatureColor.copy(alpha = 0.10f),
-                            border = BorderStroke(1.dp, favComp.signatureColor.copy(alpha = 0.32f))
-                        ) {
-                            Row(
+                            RonniepadActionButton(
+                                text = if (canCreateMorePosts) "Nuevo Post" else "Límite ($maxPosts)",
+                                icon = Icons.Filled.EditNote,
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                    .weight(1f)
+                                    .testTag("new_profile_post_button"),
+                                cornerRadius = 14.dp,
+                                onClick = {
+                                    if (canCreateMorePosts) {
+                                        editingPost = null
+                                        showPostComposer = true
+                                    } else {
+                                        onShowMessage("Límite de $maxPosts posts alcanzado. Sube al nivel ${user.playerLevel + 1} para desbloquear +5 posts ♡")
+                                    }
+                                }
+                            )
+                            OutlinedButton(
+                                onClick = { showMediaStudioDialog = true },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("open_media_studio_button"),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.4f)),
+                                contentPadding = PaddingValues(horizontal = 10.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.weight(1f),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = favComp.signatureColor,
-                                        modifier = Modifier.size(28.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Favorite,
-                                                contentDescription = null,
-                                                tint = Color.White,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                    }
-                                    Column {
-                                        Text(
-                                            text = "Situación sentimental",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = palette.textSecondary
-                                        )
-                                        ClickableRelationshipStatusText(
-                                            user = user,
-                                            onBoyTagClick = { inspectedBoy = it }
-                                        )
-                                    }
-                                }
-                                OutlinedButton(
-                                    onClick = { showRelationshipDialog = true },
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .testTag("edit_relationship_button"),
-                                    shape = RoundedCornerShape(14.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp)
-                                ) {
-                                    Text("Cambiar")
-                                }
+                                Icon(Icons.Filled.PhotoLibrary, contentDescription = null, tint = palette.primary, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("Foto y Portada", color = palette.primary, textAlign = TextAlign.Center)
                             }
                         }
-
-                        // Blog Icon & Banner studio button (local upload, character avatars, CG banners)
-                        OutlinedButton(
-                            onClick = { showMediaStudioDialog = true },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("open_media_studio_button"),
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.4f))
-                        ) {
-                            Icon(Icons.Filled.PhotoLibrary, contentDescription = null, tint = palette.primary, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Personalizar Foto de Perfil y Banner del Blog", color = palette.primary)
-                        }
                     }
-                }
+                )
             }
-        }
 
-        // 3 Ronnie Base Skins Selector (defines her base sprite across all screens!)
-        item {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 700.dp),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = palette.surface),
-                border = BorderStroke(1.dp, palette.border)
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+            // 2. Facebook-style Profile Intro / Details Card (live-updated by Edit Profile!)
+            item {
+                ProfileFacebookIntroCard(
+                    user = user,
+                    onBoyTagClick = { inspectedBoy = it },
+                    modifier = Modifier.widthIn(max = 700.dp),
+                    onEditProfileClick = { showEditBlogDialog = true },
+                    onEditRelationshipClick = { showRelationshipDialog = true }
+                )
+            }
+
+            // Galería de Ronnie (Expresiones + Fotos de Posts con Gestión Visible/Oculta)
+            item {
+                ProfileGallerySection(
+                    user = user,
+                    posts = posts,
+                    hiddenGalleryImages = hiddenGalleryImages,
+                    onToggleHideGalleryItem = onToggleHideGalleryItem,
+                    onSetAllGalleryHidden = onSetAllGalleryHidden,
+                    isEditable = true,
+                    modifier = Modifier.widthIn(max = 700.dp)
+                )
+            }
+
+            // 3. Collapsible Customization Menus (closed by default)
+            item {
+                RonniepadCollapsibleCard(
+                    title = "Skin base de Ronnie",
+                    subtitle = "3 estilos globales de tu avatar",
+                    icon = Icons.Filled.Face,
+                    accentColor = palette.primary,
+                    initiallyExpanded = false,
+                    modifier = Modifier.widthIn(max = 700.dp)
                 ) {
-                    ThemedMiniBannerHeader(
-                        icon = Icons.Filled.Face,
-                        title = "Skin base de Ronnie (3 estilos globales)",
-                        accentColor = palette.primary
-                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -404,12 +333,14 @@ fun ProfileScreen(
                                     Text(
                                         text = skin.name,
                                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = palette.textPrimary
+                                        color = palette.textPrimary,
+                                        textAlign = TextAlign.Center
                                     )
                                     Text(
                                         text = skin.styleTag,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = skinColor
+                                        color = skinColor,
+                                        textAlign = TextAlign.Center
                                     )
                                 }
                             }
@@ -417,27 +348,16 @@ fun ProfileScreen(
                     }
                 }
             }
-        }
 
-        // Blog & App Theme Selector (8 classic themes + 6 Boy Special Themes)
-        item {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 700.dp),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = palette.surface),
-                border = BorderStroke(1.dp, palette.border)
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+            item {
+                RonniepadCollapsibleCard(
+                    title = "Tema del Perfil y App",
+                    subtitle = "Estilos clásicos y paletas de los chicos",
+                    icon = Icons.Filled.Palette,
+                    accentColor = palette.secondary,
+                    initiallyExpanded = false,
+                    modifier = Modifier.widthIn(max = 700.dp)
                 ) {
-                    ThemedMiniBannerHeader(
-                        icon = Icons.Filled.Palette,
-                        title = "Tema del Blog, Herramientas y App",
-                        accentColor = palette.secondary
-                    )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(RonniepadProfileThemes, key = { it.id }) { theme ->
                             val selected = user.profileThemeId == theme.id
@@ -470,17 +390,20 @@ fun ProfileScreen(
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         color = palette.textSecondary
                     )
+                    val boyColors = LocalRonniepadBoyColors.current
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         AllRonniepadThemeAccents.filter { it.id.startsWith("boy_") }.forEach { accent ->
                             val selected = user.themeAccentId == accent.id
+                            val boyId = accent.id.removePrefix("boy_")
+                            val displaySwatch = boyColors[boyId] ?: accent.primary
                             FilterChip(
                                 selected = selected,
                                 onClick = { onSelectBoyThemeAccent(accent.id) },
                                 leadingIcon = {
-                                    Box(modifier = Modifier.size(12.dp).clip(CircleShape).background(accent.primary))
+                                    Box(modifier = Modifier.size(12.dp).clip(CircleShape).background(displaySwatch))
                                 },
                                 label = { Text(accent.label) },
                                 modifier = Modifier.heightIn(min = 48.dp)
@@ -489,61 +412,194 @@ fun ProfileScreen(
                     }
                 }
             }
-        }
 
-        // Editable Blog Sections with themed mini-banners + vector icons
-        item {
-            BlogSectionEditableCard(
-                icon = Icons.Filled.Person,
-                title = user.aboutTitle,
-                body = user.aboutMe,
-                accentColor = palette.primary,
-                onEditClick = { showEditBlogDialog = true }
-            )
+            // 4. Twitter-Style Posts Section Header + Quick Composer + Limit Counter
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 700.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = palette.surface),
+                    border = BorderStroke(1.dp, palette.border)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Publicaciones (estilo Twitter)",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = palette.textPrimary
+                                )
+                                Text(
+                                    text = if (canCreateMorePosts) {
+                                        "Nivel ${user.playerLevel}: ${maxPosts - posts.size} disponibles · +5 al subir al Nv.${user.playerLevel + 1}"
+                                    } else {
+                                        "Límite alcanzado. Sube al nivel ${user.playerLevel + 1} para crear 5 posts más ♡"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (canCreateMorePosts) palette.textSecondary else palette.primary
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = palette.primary.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = "${posts.size} / $maxPosts",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = palette.primary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+
+                        LinearProgressIndicator(
+                            progress = { (posts.size.toFloat() / maxPosts.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(6.dp)),
+                            color = palette.primary,
+                            trackColor = palette.surfaceVariant
+                        )
+
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable {
+                                    if (canCreateMorePosts) {
+                                        editingPost = null
+                                        showPostComposer = true
+                                    } else {
+                                        onShowMessage("Límite de $maxPosts posts alcanzado. Sube al nivel ${user.playerLevel + 1} para desbloquear +5 posts ♡")
+                                    }
+                                }
+                                .testTag("quick_post_composer_strip"),
+                            shape = RoundedCornerShape(16.dp),
+                            color = palette.surfaceVariant.copy(alpha = 0.72f),
+                            border = BorderStroke(1.dp, palette.border)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                ProfileAvatarImage(
+                                    user = user,
+                                    size = 34.dp,
+                                    borderColor = palette.primary
+                                )
+                                Text(
+                                    text = if (canCreateMorePosts) {
+                                        "¿Qué está pasando hoy, ${user.displayName}? ♡"
+                                    } else {
+                                        "Sube a Nv.${user.playerLevel + 1} para escribir +5 posts..."
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.textSecondary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (canCreateMorePosts) palette.primary else palette.border
+                                ) {
+                                    Text(
+                                        text = "Postear",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = if (canCreateMorePosts) Color.White else palette.textSecondary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (posts.isEmpty()) {
+                item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 700.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = palette.surface),
+                        border = BorderStroke(1.dp, palette.border)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AutoAwesome,
+                                contentDescription = null,
+                                tint = palette.primary,
+                                modifier = Modifier.size(28.dp)
+                            )
+                            Text(
+                                text = "Aún no tienes posts publicados",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = palette.textPrimary,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = "Comparte estados, pensamientos o fotos como en Twitter. Empiezas con 5 espacios y obtienes +5 por cada nivel que subas.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(posts, key = { it.id }) { post ->
+                    ProfileTwitterPostCard(
+                        user = user,
+                        post = post,
+                        modifier = Modifier.widthIn(max = 700.dp),
+                        onToggleLike = { onTogglePostLike(post.id) },
+                        onToggleRepost = { onTogglePostRepost(post.id) },
+                        onToggleBookmark = { onTogglePostBookmark(post.id) },
+                        onTogglePin = { onTogglePostPin(post.id) },
+                        onEditClick = {
+                            editingPost = post
+                            showPostComposer = true
+                        },
+                        onDeleteClick = { onDeletePost(post.id) }
+                    )
+                }
+            }
         }
-        item {
-            BlogSectionEditableCard(
-                icon = Icons.Filled.MusicNote,
-                title = user.hobbiesTitle,
-                body = user.hobbies,
-                accentColor = palette.secondary,
-                onEditClick = { showEditBlogDialog = true }
-            )
-        }
-        item {
-            BlogSectionEditableCard(
-                icon = Icons.Filled.AutoAwesome,
-                title = user.favoritesTitle,
-                body = user.favorites,
-                accentColor = favComp.signatureColor,
-                onEditClick = { showEditBlogDialog = true }
-            )
-        }
-        item {
-            BlogSectionEditableCard(
-                icon = Icons.Filled.Bookmark,
-                title = user.customSectionTitle,
-                body = user.customSectionBody.ifBlank { "Toca Editar para escribir tu entrada personalizada del blog." },
-                accentColor = palette.primary,
-                onEditClick = { showEditBlogDialog = true }
-            )
-        }
-        item {
-            BlogSectionEditableCard(
-                icon = Icons.Filled.CollectionsBookmark,
-                title = "Mi Colección",
-                body = "${user.unlockedOutfits.size} conjuntos • ${user.unlockedFurniture.size} muebles • ${user.unlockedStickers.size} stickers • ${user.unlockedCGs.size} CGs especiales",
-                accentColor = palette.secondary,
-                onEditClick = null
-            )
-        }
-    }
     }
 
     if (showReadOnlyPreview) {
         ProfileViewerDialog(
             user = user,
             companionsProgress = companionsProgress,
+            posts = posts,
+            hiddenGalleryImages = hiddenGalleryImages,
+            boyCustomStatuses = boyCustomStatuses,
+            onToggleHideGalleryItem = onToggleHideGalleryItem,
+            onToggleLike = onTogglePostLike,
+            onToggleRepost = onTogglePostRepost,
+            onToggleBookmark = onTogglePostBookmark,
             onDismiss = { showReadOnlyPreview = false }
         )
     }
@@ -553,7 +609,37 @@ fun ProfileScreen(
         BoyTagMiniProfileDialog(
             companion = boyPopup,
             progress = companionsProgress[boyPopup.id] ?: CompanionProgressDoc(companionId = boyPopup.id),
+            user = user,
+            boyCustomStatuses = boyCustomStatuses,
+            onPlayerTagClick = { inspectedBoy = null },
             onDismiss = { inspectedBoy = null }
+        )
+    }
+
+    if (showPostComposer) {
+        ProfilePostComposerDialog(
+            user = user,
+            initialPost = editingPost,
+            currentCount = posts.size,
+            maxPosts = maxPosts,
+            onDismiss = {
+                showPostComposer = false
+                editingPost = null
+            },
+            onSave = { body, tag, imageFileName ->
+                val target = editingPost
+                if (target != null) {
+                    onUpdatePost(target.id, body, tag, imageFileName)
+                    showPostComposer = false
+                    editingPost = null
+                } else {
+                    val created = onCreatePost(body, tag, imageFileName)
+                    if (created) {
+                        showPostComposer = false
+                        editingPost = null
+                    }
+                }
+            }
         )
     }
 
@@ -580,8 +666,12 @@ fun ProfileScreen(
         RelationshipStatusDialog(
             user = user,
             completedBoys = completedBoys,
-            onSave = { mode, compId, customTxt ->
+            boyCustomStatuses = boyCustomStatuses,
+            onSave = { mode, compId, customTxt, updatedBoyStatuses ->
                 onUpdateRelationship(mode, compId, customTxt)
+                updatedBoyStatuses.forEach { (boyId, statusTxt) ->
+                    onSetBoyRelationshipStatus(boyId, statusTxt)
+                }
                 showRelationshipDialog = false
             },
             onDismiss = { showRelationshipDialog = false }
@@ -598,57 +688,256 @@ fun ProfileScreen(
             }
         )
     }
+
+    if (showEditUsernameDialog) {
+        EditMyworldUsernameDialog(
+            currentUsername = user.username,
+            currentDisplayName = user.displayName,
+            onDismiss = { showEditUsernameDialog = false },
+            onSave = { newUsername ->
+                if (onUpdateUsername != null) {
+                    onUpdateUsername(newUsername)
+                } else {
+                    onUpdateProfile(
+                        user.displayName, newUsername, user.blogSubtitle, user.bioStatus, user.pronouns,
+                        user.aboutTitle, user.aboutMe, user.hobbiesTitle, user.hobbies,
+                        user.favoritesTitle, user.favorites, user.customSectionTitle, user.customSectionBody,
+                        user.favoriteCharacterId, user.equippedTitle
+                    )
+                }
+                showEditUsernameDialog = false
+            }
+        )
+    }
+
+    if (showEditCharacterNameDialog) {
+        EditCharacterNameDialog(
+            currentDisplayName = user.displayName,
+            currentUsername = user.username,
+            onDismiss = { showEditCharacterNameDialog = false },
+            onSave = { newDisplayName ->
+                if (onUpdateDisplayName != null) {
+                    onUpdateDisplayName(newDisplayName)
+                } else {
+                    onUpdateProfile(
+                        newDisplayName, user.username, user.blogSubtitle, user.bioStatus, user.pronouns,
+                        user.aboutTitle, user.aboutMe, user.hobbiesTitle, user.hobbies,
+                        user.favoritesTitle, user.favorites, user.customSectionTitle, user.customSectionBody,
+                        user.favoriteCharacterId, user.equippedTitle
+                    )
+                }
+                showEditCharacterNameDialog = false
+            }
+        )
+    }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BlogSectionEditableCard(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    body: String,
-    accentColor: Color,
-    onEditClick: (() -> Unit)?
+private fun ProfilePostComposerDialog(
+    user: UserStateDoc,
+    initialPost: ProfileTwitterPost?,
+    currentCount: Int,
+    maxPosts: Int,
+    onDismiss: () -> Unit,
+    onSave: (body: String, tag: String, imageFileName: String) -> Unit
 ) {
     val palette = LocalRonniepadPalette.current
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .widthIn(max = 700.dp),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = palette.surface),
-        border = BorderStroke(1.dp, palette.border)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+    val context = LocalContext.current
+    var body by remember(initialPost) { mutableStateOf(initialPost?.body ?: "") }
+    var tag by remember(initialPost) { mutableStateOf(initialPost?.tag ?: "") }
+    var imageFileName by remember(initialPost) { mutableStateOf(initialPost?.imageFileName ?: "") }
+
+    val imagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            val saved = ProfileMediaStorage.copyPickerUriToInternal(context, uri, "post")
+            if (saved != null) {
+                imageFileName = saved
+            }
+        }
+    }
+    val previewBmp = remember(imageFileName) {
+        if (imageFileName.isNotBlank()) ProfileMediaStorage.loadLocalBitmap(context, imageFileName) else null
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Card(
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = palette.surface),
+            border = BorderStroke(1.dp, palette.border)
         ) {
-            ThemedMiniBannerHeader(
-                icon = icon,
-                title = title,
-                accentColor = accentColor,
-                trailing = if (onEditClick != null) {
-                    {
-                        OutlinedButton(
-                            onClick = onEditClick,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp)
-                        ) {
-                            Icon(Icons.Filled.Edit, contentDescription = "Editar $title", modifier = Modifier.size(14.dp))
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                item {
+                    ThemedMiniBannerHeader(
+                        icon = Icons.Filled.EditNote,
+                        title = if (initialPost == null) "Nuevo Post" else "Editar Post",
+                        accentColor = palette.primary,
+                        subtitle = if (initialPost == null) {
+                            "Espacio ${currentCount + 1} de $maxPosts (Nv.${user.playerLevel})"
+                        } else {
+                            "@${user.username}"
+                        }
+                    )
+                }
+
+                item {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ProfileAvatarImage(
+                            user = user,
+                            size = 40.dp,
+                            borderColor = palette.primary
+                        )
+                        Column {
+                            Text(
+                                text = user.displayName,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = "@${user.username}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textSecondary
+                            )
                         }
                     }
-                } else null
-            )
-            Text(
-                text = body,
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.textPrimary,
-                modifier = Modifier.padding(horizontal = 4.dp)
-            )
+                }
+
+                item {
+                    OutlinedTextField(
+                        value = body,
+                        onValueChange = { body = it.take(ProfilePostsRules.MAX_POST_CHARS) },
+                        label = { Text("¿Qué está pasando?") },
+                        placeholder = { Text("Escribe un post estilo Twitter...") },
+                        minLines = 3,
+                        maxLines = 6,
+                        supportingText = {
+                            Text("${body.length}/${ProfilePostsRules.MAX_POST_CHARS} caracteres")
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("post_composer_body_input")
+                    )
+                }
+
+                item {
+                    Text(
+                        text = "Etiqueta opcional:",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = palette.primary
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        ProfilePostsRules.suggestedTags.forEach { preset ->
+                            val selected = tag.equals(preset, ignoreCase = true)
+                            FilterChip(
+                                selected = selected,
+                                onClick = { tag = if (selected) "" else preset },
+                                label = { Text("#$preset") },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = tag,
+                        onValueChange = { tag = it.removePrefix("#").take(ProfilePostsRules.MAX_TAG_CHARS) },
+                        label = { Text("Hashtag personalizado (opcional)") },
+                        prefix = { Text("#") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                item {
+                    if (previewBmp != null) {
+                        Image(
+                            bitmap = previewBmp,
+                            contentDescription = "Foto adjunta al post",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(140.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .border(1.dp, palette.border, RoundedCornerShape(14.dp)),
+                            contentScale = ContentScale.Crop
+                        )
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("post_attach_image_button"),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(if (previewBmp == null) "Adjuntar foto" else "Cambiar foto", textAlign = TextAlign.Center)
+                        }
+                        if (previewBmp != null) {
+                            OutlinedButton(
+                                onClick = { imageFileName = "" },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Icon(Icons.Filled.Delete, contentDescription = "Quitar foto", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("Cancelar", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                        }
+                        Button(
+                            onClick = { onSave(body, tag, imageFileName) },
+                            enabled = body.isNotBlank() || imageFileName.isNotBlank(),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("post_composer_publish_button"),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text(
+                                text = if (initialPost == null) "Publicar" else "Guardar",
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
+
 
 @Composable
 private fun BlogMediaStudioDialog(
@@ -688,14 +977,14 @@ private fun BlogMediaStudioDialog(
                         ) {
                             Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Subir foto")
+                            Text("Subir foto", textAlign = TextAlign.Center)
                         }
                         OutlinedButton(
                             onClick = { onSelectAvatar("skin", user.ronnieSkinId) },
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                             shape = RoundedCornerShape(14.dp)
                         ) {
-                            Text("Usar Skin")
+                            Text("Usar Skin", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                         }
                     }
                     Spacer(Modifier.height(8.dp))
@@ -715,7 +1004,7 @@ private fun BlogMediaStudioDialog(
                                     modifier = Modifier
                                         .size(52.dp)
                                         .clip(CircleShape)
-                                        .border(if (selected) 2.5.dp else 1.dp, comp.signatureColor, CircleShape),
+                                        .border(if (selected) 2.5.dp else 1.dp, comp.effectiveColor(), CircleShape),
                                     contentScale = ContentScale.Crop
                                 )
                                 Text(comp.name, style = MaterialTheme.typography.labelSmall, color = palette.textPrimary)
@@ -733,7 +1022,7 @@ private fun BlogMediaStudioDialog(
                     ) {
                         Icon(Icons.Filled.Collections, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Subir banner desde tu galería")
+                        Text("Subir banner desde tu galería", textAlign = TextAlign.Center)
                     }
                     Spacer(Modifier.height(8.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -774,10 +1063,10 @@ private fun BlogMediaStudioDialog(
                                         .width(108.dp)
                                         .height(60.dp)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .border(if (selected) 2.5.dp else 1.dp, comp.signatureColor, RoundedCornerShape(12.dp)),
+                                        .border(if (selected) 2.5.dp else 1.dp, comp.effectiveColor(), RoundedCornerShape(12.dp)),
                                     contentScale = ContentScale.Crop
                                 )
-                                Text("CG ${comp.name}", style = MaterialTheme.typography.labelSmall, color = comp.signatureColor)
+                                Text("CG ${comp.name}", style = MaterialTheme.typography.labelSmall, color = comp.effectiveColor())
                             }
                         }
                     }
@@ -800,7 +1089,8 @@ private fun BlogMediaStudioDialog(
 private fun RelationshipStatusDialog(
     user: UserStateDoc,
     completedBoys: List<CompanionInfo>,
-    onSave: (String, String, String) -> Unit,
+    boyCustomStatuses: Map<String, String>,
+    onSave: (String, String, String, Map<String, String>) -> Unit,
     onDismiss: () -> Unit
 ) {
     val palette = LocalRonniepadPalette.current
@@ -808,6 +1098,18 @@ private fun RelationshipStatusDialog(
     var compId by remember { mutableStateOf(user.relationshipCompanionId) }
     var customText by remember { mutableStateOf(user.relationshipCustomText) }
     val hasSeason1 = completedBoys.isNotEmpty()
+    var showEditBoyStatus by remember { mutableStateOf(false) }
+    var selectedEditBoyId by remember(completedBoys) {
+        mutableStateOf(
+            completedBoys.firstOrNull { it.id == user.relationshipCompanionId }?.id
+                ?: completedBoys.firstOrNull()?.id.orEmpty()
+        )
+    }
+    var boyStatusDrafts by remember(boyCustomStatuses, completedBoys) {
+        mutableStateOf(
+            completedBoys.associate { b -> b.id to boyCustomStatuses[b.id].orEmpty() }
+        )
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         Card(
@@ -848,6 +1150,7 @@ private fun RelationshipStatusDialog(
                                     if (completedBoys.none { it.id == compId }) {
                                         compId = completedBoys.first().id
                                     }
+                                    selectedEditBoyId = compId
                                 },
                                 label = { Text("En una relación con") },
                                 modifier = Modifier.heightIn(min = 48.dp)
@@ -878,7 +1181,12 @@ private fun RelationshipStatusDialog(
                             candidates.forEach { c ->
                                 FilterChip(
                                     selected = compId == c.id,
-                                    onClick = { compId = c.id },
+                                    onClick = {
+                                        compId = c.id
+                                        if (completedBoys.any { it.id == c.id }) {
+                                            selectedEditBoyId = c.id
+                                        }
+                                    },
                                     label = { Text("@${c.name}") },
                                     modifier = Modifier.heightIn(min = 48.dp)
                                 )
@@ -902,6 +1210,7 @@ private fun RelationshipStatusDialog(
                                     onClick = {
                                         val next = if (customText.isBlank()) "@${b.name}" else "$customText @${b.name}"
                                         customText = next.take(120)
+                                        selectedEditBoyId = b.id
                                     },
                                     label = { Text("+ @${b.name}") },
                                     modifier = Modifier.heightIn(min = 48.dp)
@@ -910,16 +1219,111 @@ private fun RelationshipStatusDialog(
                         }
                     }
                 }
+                if (hasSeason1 && (mode == "Personalizada" || mode == "En una relación con")) {
+                    item {
+                        val currentEditBoy = completedBoys.firstOrNull { it.id == selectedEditBoyId } ?: completedBoys.first()
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = palette.surfaceVariant.copy(alpha = 0.65f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (showEditBoyStatus) currentEditBoy.effectiveColor().copy(alpha = 0.6f) else palette.border
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilterChip(
+                                    selected = showEditBoyStatus,
+                                    onClick = { showEditBoyStatus = !showEditBoyStatus },
+                                    label = {
+                                        Text(
+                                            text = "Editar estado de @${currentEditBoy.name}",
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("edit_boy_relationship_toggle")
+                                )
+                                if (showEditBoyStatus) {
+                                    if (completedBoys.size > 1) {
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            completedBoys.forEach { b ->
+                                                FilterChip(
+                                                    selected = selectedEditBoyId == b.id,
+                                                    onClick = { selectedEditBoyId = b.id },
+                                                    label = { Text("@${b.name}") },
+                                                    modifier = Modifier.heightIn(min = 48.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    val draft = boyStatusDrafts[currentEditBoy.id].orEmpty()
+                                    OutlinedTextField(
+                                        value = draft,
+                                        onValueChange = { txt ->
+                                            boyStatusDrafts = boyStatusDrafts.toMutableMap().apply {
+                                                put(currentEditBoy.id, txt.take(120))
+                                            }
+                                        },
+                                        label = { Text("Estado de @${currentEditBoy.name}") },
+                                        placeholder = { Text("En una relación con @${user.username}") },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("boy_relationship_custom_input")
+                                    )
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        FilterChip(
+                                            selected = false,
+                                            onClick = {
+                                                val current = boyStatusDrafts[currentEditBoy.id].orEmpty()
+                                                val next = if (current.isBlank()) "@${user.username}" else "$current @${user.username}"
+                                                boyStatusDrafts = boyStatusDrafts.toMutableMap().apply {
+                                                    put(currentEditBoy.id, next.take(120))
+                                                }
+                                            },
+                                            label = { Text("+ @${user.username}") },
+                                            modifier = Modifier.heightIn(min = 48.dp)
+                                        )
+                                        if (draft.isNotBlank()) {
+                                            FilterChip(
+                                                selected = false,
+                                                onClick = {
+                                                    boyStatusDrafts = boyStatusDrafts.toMutableMap().apply {
+                                                        put(currentEditBoy.id, "")
+                                                    }
+                                                },
+                                                label = { Text("Limpiar") },
+                                                modifier = Modifier.heightIn(min = 48.dp)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = "Si lo dejas vacío y está en relación contigo, mostrará: \"En una relación con @${user.username}\".",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.textSecondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 item {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                            Text("Cancelar")
+                            Text("Cancelar", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                         }
                         Button(
-                            onClick = { onSave(mode, compId, customText) },
+                            onClick = { onSave(mode, compId, customText, boyStatusDrafts) },
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("save_relationship_button")
                         ) {
-                            Text("Guardar")
+                            Text("Guardar", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                         }
                     }
                 }
@@ -959,7 +1363,7 @@ private fun EditBlogProfileDialog(
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 item {
                     ThemedMiniBannerHeader(
@@ -968,43 +1372,69 @@ private fun EditBlogProfileDialog(
                         accentColor = palette.primary
                     )
                 }
-                item { OutlinedTextField(value = displayName, onValueChange = { displayName = it }, label = { Text("Nombre del Blog / Perfil") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
-                item { OutlinedTextField(value = username, onValueChange = { username = it }, label = { Text("Usuario (@)") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
-                item { OutlinedTextField(value = blogSubtitle, onValueChange = { blogSubtitle = it }, label = { Text("Subtítulo del Blog") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
-                item { OutlinedTextField(value = bioStatus, onValueChange = { bioStatus = it }, label = { Text("Estado / Frase principal") }, modifier = Modifier.fillMaxWidth()) }
-                item { OutlinedTextField(value = pronouns, onValueChange = { pronouns = it }, label = { Text("Pronombres") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
-                item { OutlinedTextField(value = aboutTitle, onValueChange = { aboutTitle = it }, label = { Text("Título sección 1") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
-                item { OutlinedTextField(value = aboutMe, onValueChange = { aboutMe = it }, label = { Text("Contenido sección 1") }, modifier = Modifier.fillMaxWidth()) }
-                item { OutlinedTextField(value = hobbiesTitle, onValueChange = { hobbiesTitle = it }, label = { Text("Título sección 2") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
-                item { OutlinedTextField(value = hobbies, onValueChange = { hobbies = it }, label = { Text("Contenido sección 2") }, modifier = Modifier.fillMaxWidth()) }
-                item { OutlinedTextField(value = favoritesTitle, onValueChange = { favoritesTitle = it }, label = { Text("Título sección 3") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
-                item { OutlinedTextField(value = favorites, onValueChange = { favorites = it }, label = { Text("Contenido sección 3") }, modifier = Modifier.fillMaxWidth()) }
-                item { OutlinedTextField(value = customTitle, onValueChange = { customTitle = it }, label = { Text("Título sección libre") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
-                item { OutlinedTextField(value = customBody, onValueChange = { customBody = it }, label = { Text("Texto o entrada libre del blog") }, modifier = Modifier.fillMaxWidth()) }
                 item {
-                    Text("Chico favorito del banner", style = MaterialTheme.typography.labelLarge, color = palette.primary)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(CompanionsCatalog.companions) { c ->
-                            FilterChip(
-                                selected = favChar == c.id,
-                                onClick = { favChar = c.id },
-                                label = { Text(c.name) },
-                                modifier = Modifier.heightIn(min = 48.dp)
-                            )
-                        }
+                    RonniepadCollapsibleCard(
+                        title = "Identidad y Estado",
+                        subtitle = "Nombre, @usuario, pronombres y frase",
+                        icon = Icons.Filled.Person,
+                        accentColor = palette.primary,
+                        initiallyExpanded = false
+                    ) {
+                        OutlinedTextField(value = displayName, onValueChange = { displayName = it }, label = { Text("Nombre del personaje / perfil") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = username, onValueChange = { username = it.removePrefix("@") }, label = { Text("Usuario en Myworld (@)") }, prefix = { Text("@") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = blogSubtitle, onValueChange = { blogSubtitle = it }, label = { Text("Subtítulo del Blog") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = bioStatus, onValueChange = { bioStatus = it }, label = { Text("Estado / Frase principal") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = pronouns, onValueChange = { pronouns = it }, label = { Text("Pronombres") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
                 }
-                if (user.unlockedTitles.isNotEmpty()) {
-                    item {
-                        Text("Título equipado", style = MaterialTheme.typography.labelLarge, color = palette.primary)
+                item {
+                    RonniepadCollapsibleCard(
+                        title = "Detalles del Perfil (Facebook)",
+                        subtitle = "Sobre mí, pasatiempos, favoritos y destacado",
+                        icon = Icons.Filled.Bookmark,
+                        accentColor = palette.secondary,
+                        initiallyExpanded = false
+                    ) {
+                        OutlinedTextField(value = aboutTitle, onValueChange = { aboutTitle = it }, label = { Text("Título Sobre mí") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = aboutMe, onValueChange = { aboutMe = it }, label = { Text("Texto Sobre mí") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = hobbiesTitle, onValueChange = { hobbiesTitle = it }, label = { Text("Título Pasatiempos") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = hobbies, onValueChange = { hobbies = it }, label = { Text("Texto Pasatiempos") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = favoritesTitle, onValueChange = { favoritesTitle = it }, label = { Text("Título Favoritos") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = favorites, onValueChange = { favorites = it }, label = { Text("Texto Favoritos") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = customTitle, onValueChange = { customTitle = it }, label = { Text("Título detalle destacado") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = customBody, onValueChange = { customBody = it }, label = { Text("Texto detalle destacado") }, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+                item {
+                    RonniepadCollapsibleCard(
+                        title = "Chico Favorito y Título",
+                        subtitle = "Acento sentimental e insignia equipada",
+                        icon = Icons.Filled.Favorite,
+                        accentColor = palette.primary,
+                        initiallyExpanded = false
+                    ) {
+                        Text("Chico favorito del banner", style = MaterialTheme.typography.labelLarge, color = palette.primary)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(user.unlockedTitles) { t ->
+                            items(CompanionsCatalog.companions) { c ->
                                 FilterChip(
-                                    selected = equippedTitle == t,
-                                    onClick = { equippedTitle = if (equippedTitle == t) "" else t },
-                                    label = { Text(t) },
+                                    selected = favChar == c.id,
+                                    onClick = { favChar = c.id },
+                                    label = { Text(c.name) },
                                     modifier = Modifier.heightIn(min = 48.dp)
                                 )
+                            }
+                        }
+                        if (user.unlockedTitles.isNotEmpty()) {
+                            Text("Título equipado", style = MaterialTheme.typography.labelLarge, color = palette.primary)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(user.unlockedTitles) { t ->
+                                    FilterChip(
+                                        selected = equippedTitle == t,
+                                        onClick = { equippedTitle = if (equippedTitle == t) "" else t },
+                                        label = { Text(t) },
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -1012,7 +1442,7 @@ private fun EditBlogProfileDialog(
                 item {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                            Text("Cancelar")
+                            Text("Cancelar", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                         }
                         Button(
                             onClick = {
@@ -1025,7 +1455,7 @@ private fun EditBlogProfileDialog(
                             },
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("save_profile_button")
                         ) {
-                            Text("Guardar")
+                            Text("Guardar", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                         }
                     }
                 }

@@ -16,6 +16,16 @@ data class PomodoroActivityDef(
     val shortHint: String
 )
 
+data class PomodoroVnChoice(
+    val label: String,
+    val replyLine: String
+)
+
+data class PomodoroVnEncounter(
+    val prompt: String,
+    val choices: List<PomodoroVnChoice>
+)
+
 /**
  * Catálogo modular de Pomodoro Full-Screen.
  *
@@ -187,6 +197,141 @@ object PomodoroCatalog {
             tieredLines + baseActivityLines.drop(1)
         } else {
             baseActivityLines + tieredLines
+        }
+    }
+
+    private val thoughtBank: Map<String, List<String>> = mapOf(
+        "ronnie" to listOf(
+            "Qué bonito se siente avanzar poquito a poco hoy...",
+            "Ojalá recuerde tomar agüita apenas termine este bloque ✨",
+            "Este silencio acogedor hace que todo fluya mejor ♡",
+            "Después de esto merecemos algo dulce y calentito..."
+        ),
+        "jasper" to listOf(
+            "Se concentra tanto que ni nota cómo se le frunce el ceño... lindo.",
+            "Debería prepararle un café antes de que termine el reloj.",
+            "Solo con tenerla cerca hasta este proyecto pesado se siente ligero.",
+            "Espero que no esté forzando la vista con la pantalla..."
+        ),
+        "johannes" to listOf(
+            "Su dedicación me derrite el corazón... quiero abrazarla en la pausa.",
+            "Qué paz estar aquí viendo cómo cumple sus metas ♡",
+            "Anotaré qué postre le gusta más para sorprenderla luego.",
+            "¿Estará cómoda? Podría traerle una mantita suave..."
+        ),
+        "june" to listOf(
+            "El ritmo de su respiración suena tranquilo hoy.",
+            "Mientras mantenga la calma, todo saldrá exactamente como espera.",
+            "El té de matcha ya está en el punto perfecto para el descanso.",
+            "Qué admirable constancia tiene cuando se lo propone."
+        ),
+        "jiwan" to listOf(
+            "Cada minuto que pasa cerca de mí hace que mi corazón lata rápido...",
+            "Ojalá le guste el bosquejo que estoy haciendo mientras trabaja ♡",
+            "No quiero interrumpirla, pero se ve preciosa tan enfocada...",
+            "Cuando suene el reloj le preguntaré cómo se siente."
+        ),
+        "dante" to listOf(
+            "Esa disciplina suya siempre termina impresionándome más de lo que admito.",
+            "Cuando acabe este bloque, nos escapamos por algo elegante.",
+            "Nadie en el mundo se ve tan bien esforzándose como ella ♡",
+            "Un minuto más... quiero ver esa sonrisa suya al terminar."
+        ),
+        "jt" to listOf(
+            "Esta escena daría para el capítulo más lindo de mi novela ♡",
+            "¡Qué energía tan bonita se respira en esta habitación!",
+            "Apenas pare el reloj le cuento la idea que se me acaba de ocurrir.",
+            "Paso a paso... sé que hoy va a lograr algo increíble."
+        )
+    )
+
+    fun thoughtsFor(characterId: String, activityId: String): List<String> {
+        val base = thoughtBank[characterId] ?: thoughtBank.getValue("ronnie")
+        val actExtra = when (activityId) {
+            "exercise" -> "Manteniendo buen ritmo... ¡solo un poco más de energía!"
+            "work" -> "Paso a paso se cierra cada pendiente de hoy..."
+            else -> "Cada página estudiada suma muchísimo..."
+        }
+        return base + actExtra
+    }
+
+    fun vnEncountersFor(characterId: String, activityId: String): List<PomodoroVnEncounter> {
+        val actLabel = when (activityId) {
+            "exercise" -> "esta rutina"
+            "work" -> "este proyecto"
+            else -> "estos apuntes"
+        }
+        return when (characterId) {
+            "jasper" -> listOf(
+                PomodoroVnEncounter(
+                    prompt = "¿Necesitas un respiro con $actLabel o seguimos a tope?",
+                    choices = listOf(
+                        PomodoroVnChoice("Seguimos juntos ♡", "Así me gusta. Yo cuido el reloj, tú concéntrate."),
+                        PomodoroVnChoice("Dame ánimos primero", "Lo estás haciendo increíble... en serio. Ahora vuelve al ritmo. ♡")
+                    )
+                ),
+                PomodoroVnEncounter(
+                    prompt = "Te preparé té tibio al lado. ¿Lo tomas ahora o al terminar?",
+                    choices = listOf(
+                        PomodoroVnChoice("Un sorbito rápido", "Toma despacio. No quiero que te agotes."),
+                        PomodoroVnChoice("Al acabar el bloque", "Hecho. Así tendrá sabor a recompensa ♡")
+                    )
+                )
+            )
+            "johannes" -> listOf(
+                PomodoroVnEncounter(
+                    prompt = "Ronnie, te ves tan concentrada en $actLabel... ¿te acompaño en silencio o te animo?",
+                    choices = listOf(
+                        PomodoroVnChoice("Quédate cerquita ♡", "No me moveré de tu lado ni un segundo ✨"),
+                        PomodoroVnChoice("¡Dime algo dulce!", "Eres mi persona favorita en todo el universo, ¿lo sabías? ♡")
+                    )
+                )
+            )
+            "june" -> listOf(
+                PomodoroVnEncounter(
+                    prompt = "¿Cómo sientes tu mente durante $actLabel?",
+                    choices = listOf(
+                        PomodoroVnChoice("Enfocado y sereno", "Excelente. Esa claridad vale oro."),
+                        PomodoroVnChoice("Un poco cansada", "Respira cuatro segundos y suelta los hombros. Ya falta menos.")
+                    )
+                )
+            )
+            "jiwan" -> listOf(
+                PomodoroVnEncounter(
+                    prompt = "E-em... ¿puedo sentarme un poquito más cerca mientras haces $actLabel?",
+                    choices = listOf(
+                        PomodoroVnChoice("Claro, ven aquí ♡", "¡Gracias! Prometo no hacer ruido... ♡"),
+                        PomodoroVnChoice("Enséñame qué dibujas", "Es... es un retrato tuyo concentrada. ¡No te rías!")
+                    )
+                )
+            )
+            "dante" -> listOf(
+                PomodoroVnEncounter(
+                    prompt = "¿Qué premio prefieres cuando terminemos $actLabel, princesa?",
+                    choices = listOf(
+                        PomodoroVnChoice("Un café elegante contigo", "Reserva mental confirmada. Gánate ese brindis ♡"),
+                        PomodoroVnChoice("Un elogio tuyo", "Ya me tienes completamente admirado hoy. Sigue así.")
+                    )
+                )
+            )
+            "jt" -> listOf(
+                PomodoroVnEncounter(
+                    prompt = "¡Oye! ¿Hacemos una apuesta amistosa con $actLabel?",
+                    choices = listOf(
+                        PomodoroVnChoice("¡Acepto el reto!", "¡Eso! Quien termine primero invita las galletas ✨"),
+                        PomodoroVnChoice("Mejor equipo cooperativo", "¡Equipo invencible entonces! Tú y yo contra el reloj ♡")
+                    )
+                )
+            )
+            else -> listOf(
+                PomodoroVnEncounter(
+                    prompt = "¿Cómo va la energía en $actLabel?",
+                    choices = listOf(
+                        PomodoroVnChoice("¡A tope, seguimos!", "¡Esa es nuestra magia! Un bloque más ✨"),
+                        PomodoroVnChoice("Respiro 5 segs y sigo", "Bien pensado. Cuidar tu ritmo es lo primero ♡")
+                    )
+                )
+            )
         }
     }
 }

@@ -31,15 +31,23 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -72,14 +80,17 @@ import com.example.ronniepad.data.catalog.CompanionsCatalog
 import com.example.ronniepad.data.catalog.CustomizationCatalog
 import com.example.ronniepad.data.catalog.StoriesCatalog
 import com.example.ronniepad.data.local.CustomStoriesStore
+import com.example.ronniepad.data.local.ThemeAppearancePrefs
 import com.example.ronniepad.model.CompanionInfo
 import com.example.ronniepad.model.CompanionProgressDoc
 import com.example.ronniepad.model.StoryChoiceDef
 import com.example.ronniepad.model.StoryEpisodeDef
 import com.example.ronniepad.model.UserStateDoc
+import com.example.ronniepad.ui.components.RonniepadActionButton
 import com.example.ronniepad.ui.components.RonniepadPatternBackground
 import com.example.ronniepad.ui.components.RonniepadSectionBanner
 import com.example.ronniepad.ui.theme.LocalRonniepadPalette
+import com.example.ronniepad.ui.theme.effectiveColor
 import com.example.ronniepad.ui.viewmodel.TrueRouteCelebration
 import kotlinx.coroutines.delay
 
@@ -92,6 +103,9 @@ fun StoriesScreen(
     user: UserStateDoc,
     companionsProgress: Map<String, CompanionProgressDoc>,
     trueRouteCelebration: TrueRouteCelebration?,
+    isCreatorAdmin: Boolean = false,
+    appearance: ThemeAppearancePrefs = ThemeAppearancePrefs(),
+    onUpdateAppearance: ((ThemeAppearancePrefs) -> ThemeAppearancePrefs) -> Unit = {},
     onUnlockBranch: (String, StoryEpisodeDef) -> Unit,
     onRecordChoice: (String, String, String, Int) -> Unit,
     onCompleteEpisode: (String, StoryEpisodeDef) -> Unit,
@@ -102,11 +116,13 @@ fun StoriesScreen(
     val appContext = LocalContext.current.applicationContext
     val customStore = remember(appContext) { CustomStoriesStore(appContext) }
     val customRecords by customStore.records.collectAsStateWithLifecycle()
+    val hiddenBaseIds by customStore.hiddenEpisodeIds.collectAsStateWithLifecycle()
 
     var subView by remember { mutableStateOf(StoriesSubView.GRID) }
     var selectedCompanionId by remember { mutableStateOf("jasper") }
     var activeEpisode by remember { mutableStateOf<StoryEpisodeDef?>(null) }
     var branchToUnlock by remember { mutableStateOf<StoryEpisodeDef?>(null) }
+    var studioEditTarget by remember { mutableStateOf<Triple<String, String, StoryEpisodeDef>?>(null) }
 
     when (subView) {
         StoriesSubView.MAP -> {
@@ -122,13 +138,31 @@ fun StoriesScreen(
                     ?: CompanionProgressDoc(companionId = selectedCompanionId),
                 baseEpisodes = baseEps,
                 customRecords = customForComp,
+                hiddenBaseIds = hiddenBaseIds,
+                isCreatorAdmin = isCreatorAdmin,
                 onBack = { subView = StoriesSubView.GRID },
                 onStartEpisode = { episode ->
                     activeEpisode = episode
                     subView = StoriesSubView.READER
                 },
                 onRequestUnlockBranch = { branchToUnlock = it },
-                onOpenCreatorStudio = { subView = StoriesSubView.STUDIO }
+                onOpenCreatorStudio = {
+                    if (isCreatorAdmin) {
+                        studioEditTarget = null
+                        subView = StoriesSubView.STUDIO
+                    }
+                },
+                onEditEpisode = { slot, ep ->
+                    if (isCreatorAdmin) {
+                        studioEditTarget = Triple(selectedCompanionId, slot, ep)
+                        subView = StoriesSubView.STUDIO
+                    }
+                },
+                onDeleteEpisode = { epId ->
+                    if (isCreatorAdmin) {
+                        customStore.deleteEpisode(epId)
+                    }
+                }
             )
         }
         StoriesSubView.READER -> {
@@ -138,6 +172,9 @@ fun StoriesScreen(
                 VisualNovelReaderSubScreen(
                     companion = CompanionsCatalog.byId(selectedCompanionId),
                     episode = ep,
+                    ronnieSkinId = user.ronnieSkinId,
+                    appearance = appearance,
+                    onUpdateAppearance = onUpdateAppearance,
                     onExit = { subView = StoriesSubView.MAP },
                     onChoiceSelected = { choice ->
                         onRecordChoice(selectedCompanionId, ep.id, choice.id, choice.affinityDelta)
@@ -159,16 +196,32 @@ fun StoriesScreen(
             )
         }
         StoriesSubView.STUDIO -> {
-            BackHandler { subView = StoriesSubView.GRID }
-            StoriesCreatorStudioSubScreen(
-                customEpisodes = customRecords,
-                exportJsonText = customStore.exportAsJson(),
-                onPublishEpisode = { compId, slot, epTitle, epSub, cost, minAff, nodes ->
-                    customStore.publishEpisode(compId, slot, epTitle, epSub, cost, minAff, nodes)
-                },
-                onDeleteEpisode = { epId -> customStore.deleteEpisode(epId) },
-                onBack = { subView = StoriesSubView.GRID }
-            )
+            if (!isCreatorAdmin) {
+                subView = StoriesSubView.GRID
+            } else {
+                BackHandler {
+                    val backDest = if (studioEditTarget != null) StoriesSubView.MAP else StoriesSubView.GRID
+                    studioEditTarget = null
+                    subView = backDest
+                }
+                StoriesCreatorStudioSubScreen(
+                    customEpisodes = customRecords,
+                    hiddenBaseIds = hiddenBaseIds,
+                    initialEditTarget = studioEditTarget,
+                    exportJsonText = customStore.exportAsJson(),
+                    onSaveEpisode = { editingId, compId, slot, epTitle, epSub, cost, minAff, nodes ->
+                        customStore.saveOrUpdateEpisode(editingId, compId, slot, epTitle, epSub, cost, minAff, nodes)
+                    },
+                    onDeleteEpisode = { epId -> customStore.deleteEpisode(epId) },
+                    onRestoreHiddenEpisode = { epId -> customStore.restoreHiddenEpisode(epId) },
+                    onClearEditTarget = { studioEditTarget = null },
+                    onBack = {
+                        val backDest = if (studioEditTarget != null) StoriesSubView.MAP else StoriesSubView.GRID
+                        studioEditTarget = null
+                        subView = backDest
+                    }
+                )
+            }
         }
         StoriesSubView.GRID -> {
             RonniepadPatternBackground {
@@ -179,31 +232,34 @@ fun StoriesScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 RonniepadSectionBanner(
-                    eyebrow = "CAPÍTULOS Y RUTAS",
                     title = "Stories ♡",
                     subtitle = "Explora rutas, desbloquea capítulos y crea historias",
-                    icon = Icons.Filled.CollectionsBookmark,
-                    accentColor = palette.primary,
                     modifier = Modifier.widthIn(max = 700.dp),
                     trailing = {
+                        val onBanner = LocalContentColor.current
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedButton(
-                                onClick = { subView = StoriesSubView.STUDIO },
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("stories_studio_button"),
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.55f)),
-                                contentPadding = PaddingValues(horizontal = 8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.EditNote,
-                                    contentDescription = "Studio Creadora",
-                                    tint = palette.primary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.size(3.dp))
-                                Text("Studio", color = palette.primary, style = MaterialTheme.typography.labelMedium)
+                            if (isCreatorAdmin) {
+                                OutlinedButton(
+                                    onClick = {
+                                        studioEditTarget = null
+                                        subView = StoriesSubView.STUDIO
+                                    },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("stories_studio_button"),
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, onBanner.copy(alpha = 0.65f)),
+                                    contentPadding = PaddingValues(horizontal = 8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.EditNote,
+                                        contentDescription = "Studio Creadora",
+                                        tint = onBanner,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.size(3.dp))
+                                    Text("Studio", color = onBanner, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+                                }
                             }
                             OutlinedButton(
                                 onClick = { subView = StoriesSubView.MEMORIES },
@@ -211,17 +267,17 @@ fun StoriesScreen(
                                     .heightIn(min = 48.dp)
                                     .testTag("stories_memories_button"),
                                 shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, palette.border),
+                                border = BorderStroke(1.dp, onBanner.copy(alpha = 0.55f)),
                                 contentPadding = PaddingValues(horizontal = 8.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.CollectionsBookmark,
                                     contentDescription = "Mis Recuerdos",
-                                    tint = palette.primary,
+                                    tint = onBanner,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.size(3.dp))
-                                Text("CGs", color = palette.primary, style = MaterialTheme.typography.labelMedium)
+                                Text("CGs", color = onBanner, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
                             }
                         }
                     }
@@ -243,10 +299,12 @@ fun StoriesScreen(
                         val prog = companionsProgress[comp.id]
                             ?: CompanionProgressDoc(companionId = comp.id)
                         val baseEpisodes = remember(comp.id) { StoriesCatalog.episodesFor(comp.id) }
-                        val extraCount = remember(customRecords, comp.id) {
-                            customRecords.count { it.companionId == comp.id }
+                        val baseIds = remember(baseEpisodes) { baseEpisodes.map { it.id }.toSet() }
+                        val visibleBaseCount = baseEpisodes.count { it.id !in hiddenBaseIds }
+                        val extraCount = remember(customRecords, comp.id, baseIds) {
+                            customRecords.count { it.companionId == comp.id && it.episode.id !in baseIds }
                         }
-                        val totalCount = (baseEpisodes.size + extraCount).coerceAtLeast(1)
+                        val totalCount = (visibleBaseCount + extraCount).coerceAtLeast(1)
                         val pct = ((prog.completedEpisodes.size.toFloat() / totalCount) * 100f)
                             .toInt()
                             .coerceIn(0, 100)
@@ -268,7 +326,7 @@ fun StoriesScreen(
                                 .testTag("story_card_${comp.id}"),
                             shape = RoundedCornerShape(20.dp),
                             colors = CardDefaults.cardColors(containerColor = palette.surface),
-                            border = BorderStroke(1.5.dp, comp.signatureColor.copy(alpha = 0.45f)),
+                            border = BorderStroke(1.5.dp, comp.effectiveColor().copy(alpha = 0.45f)),
                             elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
                         ) {
                             Column(
@@ -302,7 +360,7 @@ fun StoriesScreen(
                                             Text(
                                                 text = "${prog.specialCoins}",
                                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = comp.signatureColor
+                                                color = comp.effectiveColor()
                                             )
                                         }
                                     }
@@ -321,7 +379,7 @@ fun StoriesScreen(
                                             Icon(
                                                 imageVector = Icons.Filled.Favorite,
                                                 contentDescription = null,
-                                                tint = comp.signatureColor,
+                                                tint = comp.effectiveColor(),
                                                 modifier = Modifier.size(12.dp)
                                             )
                                             Text(
@@ -351,17 +409,17 @@ fun StoriesScreen(
                                         .fillMaxWidth()
                                         .height(6.dp)
                                         .clip(RoundedCornerShape(4.dp)),
-                                    color = comp.signatureColor,
+                                    color = comp.effectiveColor(),
                                     trackColor = palette.surfaceVariant
                                 )
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
-                                    color = comp.signatureColor.copy(alpha = 0.14f)
+                                    color = comp.effectiveColor().copy(alpha = 0.14f)
                                 ) {
                                     Text(
                                         text = badgeText,
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = comp.signatureColor,
+                                        color = comp.effectiveColor(),
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                     )
                                 }
@@ -383,6 +441,7 @@ fun StoriesScreen(
             episode = pendingBranch,
             companion = comp,
             userSpecialCoins = prog.specialCoins,
+            currentAffinityLevel = prog.affinityLevel,
             onConfirm = {
                 onUnlockBranch(selectedCompanionId, pendingBranch)
                 branchToUnlock = null
@@ -403,10 +462,14 @@ fun StoriesScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun VisualNovelReaderSubScreen(
     companion: CompanionInfo,
     episode: StoryEpisodeDef,
+    ronnieSkinId: String = "skin_ronnie_classic",
+    appearance: ThemeAppearancePrefs = ThemeAppearancePrefs(),
+    onUpdateAppearance: ((ThemeAppearancePrefs) -> ThemeAppearancePrefs) -> Unit = {},
     onExit: () -> Unit,
     onChoiceSelected: (StoryChoiceDef) -> Unit,
     onFinishEpisode: () -> Unit
@@ -414,19 +477,131 @@ private fun VisualNovelReaderSubScreen(
     val palette = LocalRonniepadPalette.current
     var currentNodeId by remember(episode.id) { mutableStateOf(episode.nodes.first().id) }
     var autoPlay by remember { mutableStateOf(false) }
+    var showDisplayEditor by remember { mutableStateOf(false) }
 
     val node = episode.nodes.firstOrNull { it.id == currentNodeId } ?: episode.nodes.last()
-    val portrait = if (node.useHappyPortrait) companion.happyRes else companion.vnPortraitRes
+    var showChoicesPhase by remember(currentNodeId) {
+        mutableStateOf(node.choices.isNotEmpty() && node.text.isBlank())
+    }
+    val effectiveAvatarType = remember(node) {
+        when (node.speakerAvatarType) {
+            "none", "boy", "ronnie", "npc" -> node.speakerAvatarType
+            else -> when {
+                node.frameType == "narration" && node.characterId.isBlank() -> "none"
+                node.speaker.contains("Ronnie", ignoreCase = true) -> "ronnie"
+                CompanionsCatalog.npcs.any { it.name.equals(node.speaker, ignoreCase = true) } -> "npc"
+                node.speaker.contains("Narr", ignoreCase = true) -> "none"
+                else -> "boy"
+            }
+        }
+    }
+    val nodeCompanion = remember(node.characterId, companion) {
+        if (node.characterId.isNotBlank() && effectiveAvatarType == "boy") {
+            CompanionsCatalog.byId(node.characterId)
+        } else {
+            companion
+        }
+    }
+    val nodeNpc = remember(node.characterId, node.speaker, effectiveAvatarType) {
+        if (effectiveAvatarType == "npc") {
+            CompanionsCatalog.npcById(node.characterId)
+                ?: CompanionsCatalog.npcs.firstOrNull { it.name.equals(node.speaker, ignoreCase = true) }
+        } else null
+    }
+    val nodeSkin = remember(node.characterId, ronnieSkinId, effectiveAvatarType) {
+        val skinId = if (effectiveAvatarType == "ronnie" && node.characterId.isNotBlank()) node.characterId else ronnieSkinId
+        CustomizationCatalog.ronnieSkinById(skinId)
+    }
+    val companionOutfit = remember(node.outfitId, nodeCompanion.id) {
+        CustomizationCatalog.outfitsForCompanion(nodeCompanion.id).firstOrNull { it.id == node.outfitId }
+    }
+    val ronnieOutfit = remember(node.outfitId) {
+        CustomizationCatalog.outfits.firstOrNull { it.id == node.outfitId }
+    }
+    val effectiveExpr = remember(node.expressionId, node.useHappyPortrait) {
+        if (node.expressionId != "neutral") node.expressionId
+        else if (node.useHappyPortrait) "happy" else "neutral"
+    }
+    val portraitRes: Int? = remember(effectiveAvatarType, nodeCompanion, nodeNpc, nodeSkin, companionOutfit, ronnieOutfit, effectiveExpr) {
+        when (effectiveAvatarType) {
+            "none" -> null
+            "npc" -> nodeNpc?.vnSpriteRes ?: nodeNpc?.avatarRes ?: R.drawable.img_npc_mika
+            "ronnie" -> ronnieOutfit?.spriteRes ?: when (effectiveExpr) {
+                "happy" -> R.drawable.img_expr_happy
+                "shy" -> R.drawable.img_expr_shy
+                "surprised" -> R.drawable.img_expr_surprised
+                else -> nodeSkin.portraitRes
+            }
+            else -> companionOutfit?.spriteRes ?: when (effectiveExpr) {
+                "happy" -> nodeCompanion.happyRes
+                else -> nodeCompanion.vnPortraitRes
+            }
+        }
+    }
+    val showSpeakerName = node.frameType != "narration" && node.speaker.isNotBlank() && !node.speaker.equals("Narración", ignoreCase = true)
+    val frameAccent = when (effectiveAvatarType) {
+        "npc" -> nodeNpc?.effectiveColor() ?: Color(0xFFC06C9BL)
+        "ronnie" -> palette.primary
+        else -> nodeCompanion.effectiveColor()
+    }
 
-    LaunchedEffect(autoPlay, currentNodeId) {
-        if (autoPlay && node.choices.isEmpty()) {
+    // Visualización exclusiva de la zona de lectura: Claro, Beige, Tema, Oscuro
+    val readerBgTop: Color
+    val readerBgBottom: Color
+    val readerCardSurface: Color
+    val readerCardText: Color
+    val readerCardBorder: Color
+    when (appearance.vnReaderThemeMode) {
+        "light" -> {
+            readerBgTop = Color(0xFFFFFFFF)
+            readerBgBottom = Color(0xFFF6F3F8)
+            readerCardSurface = Color(0xFFFFFFFF).copy(alpha = 0.97f)
+            readerCardText = Color(0xFF231F26)
+            readerCardBorder = frameAccent.copy(alpha = 0.45f)
+        }
+        "beige" -> {
+            readerBgTop = Color(0xFFF4E9D5)
+            readerBgBottom = Color(0xFFEBDAC0)
+            readerCardSurface = Color(0xFFF9F1E2).copy(alpha = 0.97f)
+            readerCardText = Color(0xFF423022)
+            readerCardBorder = Color(0xFFCBB18B)
+        }
+        "dark" -> {
+            readerBgTop = Color(0xFF17131E)
+            readerBgBottom = Color(0xFF0E0B14)
+            readerCardSurface = Color(0xFF201A2B).copy(alpha = 0.96f)
+            readerCardText = Color(0xFFF4ECF8)
+            readerCardBorder = frameAccent.copy(alpha = 0.6f)
+        }
+        else -> {
+            readerBgTop = palette.surfaceVariant
+            readerBgBottom = palette.background
+            readerCardSurface = palette.surface.copy(alpha = 0.96f)
+            readerCardText = palette.textPrimary
+            readerCardBorder = frameAccent.copy(alpha = 0.55f)
+        }
+    }
+    val readerTextAlign = when (appearance.vnTextAlign) {
+        "right" -> TextAlign.End
+        "left" -> TextAlign.Start
+        "center" -> TextAlign.Center
+        else -> TextAlign.Justify
+    }
+    val readerFontSizeSp = appearance.vnTextSizeSp.coerceIn(13, 24)
+
+    LaunchedEffect(autoPlay, currentNodeId, showChoicesPhase) {
+        if (autoPlay && !showChoicesPhase) {
             delay(2800L)
-            val next = node.nextNodeId
-            if (next != null) {
-                currentNodeId = next
+            if (node.choices.isNotEmpty()) {
+                showChoicesPhase = true
             } else {
-                autoPlay = false
-                onFinishEpisode()
+                val next = node.nextNodeId
+                if (next != null) {
+                    currentNodeId = next
+                } else {
+                    autoPlay = false
+                    onFinishEpisode()
+                }
             }
         }
     }
@@ -434,167 +609,335 @@ private fun VisualNovelReaderSubScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(palette.surfaceVariant, palette.background)
-                )
-            )
+            .background(Brush.verticalGradient(listOf(readerBgTop, readerBgBottom)))
     ) {
         Image(
             painter = painterResource(id = R.drawable.img_my_room_scene),
             contentDescription = null,
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop,
-            alpha = 0.28f
+            alpha = if (appearance.vnReaderThemeMode == "dark") 0.14f else 0.18f
         )
 
-        Image(
-            painter = painterResource(id = portrait),
-            contentDescription = companion.name,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .fillMaxWidth(0.88f)
-                .height(380.dp)
-                .padding(bottom = 48.dp)
-                .clip(RoundedCornerShape(24.dp)),
-            contentScale = ContentScale.Crop
-        )
+        // Centered character sprite without noisy floating labels
+        if (portraitRes != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth(0.86f)
+                    .height(390.dp)
+                    .padding(bottom = 56.dp)
+            ) {
+                Image(
+                    painter = painterResource(id = portraitRes),
+                    contentDescription = if (showSpeakerName) node.speaker else companion.name,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(24.dp)),
+                    contentScale = ContentScale.Crop
+                )
+            }
+        }
 
+        // Simplified Top Chrome: Back button + ("Aa" Display Editor & Auto)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
-                .padding(12.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(
-                onClick = onExit,
-                modifier = Modifier.testTag("vn_exit_button")
+            Surface(
+                shape = CircleShape,
+                color = readerCardSurface,
+                border = BorderStroke(1.dp, readerCardBorder)
             ) {
-                Surface(shape = CircleShape, color = palette.surface.copy(alpha = 0.9f)) {
+                IconButton(
+                    onClick = onExit,
+                    modifier = Modifier.testTag("vn_exit_button")
+                ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Salir de la lectura",
-                        tint = palette.textPrimary,
-                        modifier = Modifier.padding(8.dp)
+                        tint = readerCardText
                     )
                 }
             }
 
-            OutlinedButton(
-                onClick = { autoPlay = !autoPlay },
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("vn_auto_toggle"),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = if (autoPlay) companion.signatureColor else palette.surface.copy(alpha = 0.9f),
-                    contentColor = if (autoPlay) Color.White else palette.textPrimary
-                )
-            ) {
-                Text(if (autoPlay) "Auto: ON" else "Auto ▶")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(
+                    onClick = { showDisplayEditor = true },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("vn_display_editor_button"),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, readerCardBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = readerCardSurface,
+                        contentColor = readerCardText
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp)
+                ) {
+                    Icon(Icons.Filled.TextFields, contentDescription = "Personalizar lectura", modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(4.dp))
+                    Text("Aa", fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                }
+
+                OutlinedButton(
+                    onClick = { autoPlay = !autoPlay },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("vn_auto_toggle"),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, if (autoPlay) frameAccent else readerCardBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (autoPlay) frameAccent else readerCardSurface,
+                        contentColor = if (autoPlay) Color.White else readerCardText
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp)
+                ) {
+                    Text(
+                        text = if (autoPlay) "Auto: ON" else "Auto ▶",
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
         }
 
-        Column(
+        // Focused Bottom Reading Zone: Isolated Choice Estancia OR Dialogue Box (never stacked)
+        Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .widthIn(max = 680.dp)
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(14.dp)
         ) {
-            if (node.choices.isNotEmpty()) {
-                node.choices.forEachIndexed { idx, choice ->
-                    Button(
-                        onClick = {
-                            onChoiceSelected(choice)
-                            currentNodeId = choice.nextNodeId
-                        },
+            if (node.choices.isNotEmpty() && showChoicesPhase) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("vn_choices_estancia"),
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = readerCardSurface),
+                    border = BorderStroke(1.5.dp, frameAccent)
+                ) {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 50.dp)
-                            .testTag("vn_choice_$idx"),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = palette.surface.copy(alpha = 0.96f),
-                            contentColor = palette.textPrimary
-                        ),
-                        border = BorderStroke(1.5.dp, companion.signatureColor)
+                            .padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        node.choices.forEachIndexed { idx, choice ->
+                            Button(
+                                onClick = {
+                                    onChoiceSelected(choice)
+                                    currentNodeId = choice.nextNodeId
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 50.dp)
+                                    .testTag("vn_choice_$idx"),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = frameAccent.copy(alpha = 0.14f),
+                                    contentColor = readerCardText
+                                ),
+                                border = BorderStroke(1.5.dp, frameAccent)
+                            ) {
+                                Text(
+                                    text = choice.label,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                val advanceDialogue = {
+                    if (node.choices.isNotEmpty()) {
+                        showChoicesPhase = true
+                    } else {
+                        val next = node.nextNodeId
+                        if (next != null) {
+                            currentNodeId = next
+                        } else {
+                            onFinishEpisode()
+                        }
+                    }
+                }
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .clickable { advanceDialogue() }
+                        .testTag("vn_dialogue_box"),
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = readerCardSurface),
+                    border = BorderStroke(1.5.dp, readerCardBorder)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (showSpeakerName) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = frameAccent
+                            ) {
+                                Text(
+                                    text = node.speaker,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = node.text,
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontSize = readerFontSizeSp.sp,
+                                lineHeight = (readerFontSizeSp + 6).sp
+                            ),
+                            color = readerCardText,
+                            textAlign = readerTextAlign,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.End,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = choice.label,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                modifier = Modifier.weight(1f)
-                            )
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = companion.signatureColor
+                                text = when {
+                                    node.choices.isNotEmpty() -> "Toca para elegir ▾"
+                                    node.nextNodeId != null -> "Toca para continuar ▾"
+                                    else -> "Toca para finalizar ♡"
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = frameAccent.copy(alpha = 0.85f)
                             )
                         }
                     }
                 }
             }
+        }
+    }
 
-            Card(
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = palette.surface.copy(alpha = 0.96f)),
-                border = BorderStroke(1.5.dp, companion.signatureColor.copy(alpha = 0.6f))
+    if (showDisplayEditor) {
+        ModalBottomSheet(
+            onDismissRequest = { showDisplayEditor = false },
+            containerColor = palette.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                Text(
+                    text = "Editor de Lectura ♡",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = palette.textPrimary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    text = "Solo aplica a la zona de lectura del episodio",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textSecondary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Text("Modo de lectura:", style = MaterialTheme.typography.labelLarge, color = palette.primary)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = companion.signatureColor
-                    ) {
-                        Text(
-                            text = node.speaker,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    listOf(
+                        "light" to "Claro",
+                        "beige" to "Beige",
+                        "theme" to "Tema",
+                        "dark" to "Oscuro"
+                    ).forEach { (id, label) ->
+                        FilterChip(
+                            selected = appearance.vnReaderThemeMode == id,
+                            onClick = { onUpdateAppearance { it.copy(vnReaderThemeMode = id) } },
+                            label = {
+                                Text(label, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(), maxLines = 1)
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = frameAccent.copy(alpha = 0.18f),
+                                selectedLabelColor = frameAccent
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("vn_mode_$id")
                         )
                     }
-                    Text(
-                        text = node.text,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = palette.textPrimary
-                    )
-                    if (node.choices.isEmpty()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
-                        ) {
-                            Button(
-                                onClick = {
-                                    val next = node.nextNodeId
-                                    if (next != null) {
-                                        currentNodeId = next
-                                    } else {
-                                        onFinishEpisode()
-                                    }
-                                },
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("vn_continue_button"),
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = companion.signatureColor)
-                            ) {
-                                Text(if (node.nextNodeId != null) "Continuar ♡" else "Finalizar episodio ♡")
-                            }
-                        }
+                }
+
+                Text("Alineación del texto:", style = MaterialTheme.typography.labelLarge, color = palette.primary)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        "justify" to "Justificado",
+                        "right" to "Derecha",
+                        "left" to "Izq.",
+                        "center" to "Centro"
+                    ).forEach { (id, label) ->
+                        FilterChip(
+                            selected = appearance.vnTextAlign == id,
+                            onClick = { onUpdateAppearance { it.copy(vnTextAlign = id) } },
+                            label = {
+                                Text(label, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(), maxLines = 1)
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = frameAccent.copy(alpha = 0.18f),
+                                selectedLabelColor = frameAccent
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("vn_align_$id")
+                        )
                     }
                 }
+
+                Text(
+                    text = "Tamaño de letra: ${appearance.vnTextSizeSp} sp",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = palette.primary
+                )
+                Slider(
+                    value = appearance.vnTextSizeSp.toFloat(),
+                    onValueChange = { v ->
+                        onUpdateAppearance { it.copy(vnTextSizeSp = v.toInt().coerceIn(13, 24)) }
+                    },
+                    valueRange = 13f..24f,
+                    colors = SliderDefaults.colors(thumbColor = frameAccent, activeTrackColor = frameAccent),
+                    modifier = Modifier.testTag("vn_text_size_slider")
+                )
+
+                Button(
+                    onClick = { showDisplayEditor = false },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = frameAccent)
+                ) {
+                    Text("Listo", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                }
+                Spacer(Modifier.height(6.dp))
             }
         }
     }
@@ -612,7 +955,7 @@ private fun TrueRouteCelebrationDialog(
         Card(
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = palette.surface),
-            border = BorderStroke(2.dp, comp.signatureColor)
+            border = BorderStroke(2.dp, comp.effectiveColor())
         ) {
             Column(
                 modifier = Modifier.padding(18.dp),
@@ -622,7 +965,7 @@ private fun TrueRouteCelebrationDialog(
                 Text(
                     text = "¡Ruta Verdadera Completada! ♡",
                     style = MaterialTheme.typography.titleLarge,
-                    color = comp.signatureColor,
+                    color = comp.effectiveColor(),
                     textAlign = TextAlign.Center
                 )
                 Image(
@@ -645,17 +988,14 @@ private fun TrueRouteCelebrationDialog(
                     color = palette.textSecondary,
                     textAlign = TextAlign.Center
                 )
-                Button(
+                RonniepadActionButton(
+                    text = "Reclamar recompensas ♡",
                     onClick = onClaimAndGoRoom,
+                    overridePrimary = comp.effectiveColor(),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("claim_true_route_button"),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = comp.signatureColor)
-                ) {
-                    Text("Reclamar recompensas ♡")
-                }
+                        .testTag("claim_true_route_button")
+                )
             }
         }
     }
@@ -670,26 +1010,13 @@ private fun MyMemoriesSubScreen(
     var tabIndex by remember { mutableIntStateOf(0) }
     val tabs = listOf("CGs", "Títulos", "Conjuntos", "Muebles")
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(palette.background)
-            .padding(14.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack, modifier = Modifier.testTag("memories_back_button")) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Volver a Stories",
-                    tint = palette.textPrimary
-                )
-            }
-            Text(
-                text = "My Memories ♡",
-                style = MaterialTheme.typography.titleLarge,
-                color = palette.textPrimary
-            )
-        }
+    RonniepadPatternBackground {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = 14.dp)
+        ) {
+            MoreHeader("My Memories ♡", onBack)
 
         TabRow(
             selectedTabIndex = tabIndex,
@@ -777,6 +1104,7 @@ private fun MyMemoriesSubScreen(
                     }
                 }
             }
+        }
         }
     }
 }

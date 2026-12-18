@@ -66,7 +66,7 @@ interface RonniepadDataSource {
         newOrders: List<LoveOrderDoc>
     ): Result<Unit>
 
-    suspend fun addNote(userId: String, title: String, content: String): Result<Unit>
+    suspend fun addNote(userId: String, title: String, content: String): Result<String>
 
     suspend fun updateNote(
         userId: String,

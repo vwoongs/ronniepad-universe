@@ -1,5 +1,6 @@
 package com.example.ronniepad.data.catalog
 
+import com.example.ronniepad.data.npcs.ExtraNpcsCatalog
 import com.example.ronniepad.model.LoveOrderDoc
 import kotlin.random.Random
 
@@ -146,7 +147,7 @@ object OrdersChatCatalog {
             minTier = 1,
             maxTier = 2
         )
-    )
+    ) + ExtraNpcsCatalog.extraNpcOrderTemplates
 
     fun templateById(templateId: String): OrderChatTemplate? =
         templates.firstOrNull { it.id == templateId }

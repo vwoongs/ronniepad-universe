@@ -246,7 +246,7 @@ class LocalGuestRepository(appContext: Context) : RonniepadDataSource {
         Result.success(Unit)
     }
 
-    override suspend fun addNote(userId: String, title: String, content: String): Result<Unit> =
+    override suspend fun addNote(userId: String, title: String, content: String): Result<String> =
         mutex.withLock {
             val trimmedTitle = title.trim().take(80)
             val trimmedContent = content.trim().take(2000)
@@ -262,7 +262,7 @@ class LocalGuestRepository(appContext: Context) : RonniepadDataSource {
                 pinned = false
             )
             persistLocked(current.copy(notes = nextNotes))
-            Result.success(Unit)
+            Result.success(noteId)
         }
 
     override suspend fun updateNote(

@@ -63,6 +63,7 @@ import com.example.ronniepad.model.FurnitureSlot
 import com.example.ronniepad.model.GarmentSlot
 import com.example.ronniepad.model.UserStateDoc
 import com.example.ronniepad.ui.theme.LocalRonniepadPalette
+import com.example.ronniepad.ui.theme.effectiveColor
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -272,7 +273,7 @@ fun CompanionWardrobeSheet(
                             .testTag("pick_companion_${comp.id}"),
                         shape = RoundedCornerShape(16.dp),
                         color = if (selected) palette.surfaceVariant else palette.background,
-                        border = BorderStroke(1.5.dp, if (selected) comp.signatureColor else palette.border)
+                        border = BorderStroke(1.5.dp, if (selected) comp.effectiveColor() else palette.border)
                     ) {
                         Column(
                             modifier = Modifier.padding(10.dp),
@@ -286,7 +287,7 @@ fun CompanionWardrobeSheet(
                                 contentScale = ContentScale.Crop
                             )
                             Text(comp.name, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
-                            Text("♡ Nv.${prog.affinityLevel}", style = MaterialTheme.typography.labelSmall, color = comp.signatureColor)
+                            Text("♡ Nv.${prog.affinityLevel}", style = MaterialTheme.typography.labelSmall, color = comp.effectiveColor())
                         }
                     }
                 }
@@ -294,10 +295,10 @@ fun CompanionWardrobeSheet(
         }
 
         item {
-            Text("Vestir a ${activeCompanion.name}", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
+            Text("Ropa exclusiva de ${activeCompanion.name}", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
             Spacer(modifier = Modifier.height(6.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                CustomizationCatalog.companionOutfits.forEach { outfit ->
+                CustomizationCatalog.outfitsForCompanion(activeCompanion.id).forEach { outfit ->
                     FilterChip(
                         selected = currentOutfit.id == outfit.id,
                         onClick = { onEquipCompanionOutfit(activeCompanion.id, outfit.id) },
@@ -319,7 +320,7 @@ fun CompanionWardrobeSheet(
                     .heightIn(min = 48.dp)
                     .testTag("companion_talk_button"),
                 shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = activeCompanion.signatureColor)
+                colors = ButtonDefaults.buttonColors(containerColor = activeCompanion.effectiveColor())
             ) {
                 Icon(Icons.Filled.Favorite, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
                 Text("Conversar con ${activeCompanion.name} (+5 ♡)")
@@ -355,8 +356,8 @@ fun CompanionWardrobeSheet(
                                 Text(tierDef?.emoji ?: "🎁", style = MaterialTheme.typography.titleLarge)
                                 Text(tierDef?.name ?: cell.chainId, style = MaterialTheme.typography.labelSmall, color = palette.textPrimary)
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Icon(Icons.Filled.CardGiftcard, contentDescription = null, modifier = Modifier.size(12.dp), tint = activeCompanion.signatureColor)
-                                    Text("+${cell.tier * 8} ♡", style = MaterialTheme.typography.labelSmall, color = activeCompanion.signatureColor)
+                                    Icon(Icons.Filled.CardGiftcard, contentDescription = null, modifier = Modifier.size(12.dp), tint = activeCompanion.effectiveColor())
+                                    Text("+${cell.tier * 8} ♡", style = MaterialTheme.typography.labelSmall, color = activeCompanion.effectiveColor())
                                 }
                             }
                         }

@@ -1,6 +1,7 @@
 package com.example.ronniepad.data.catalog
 
 import com.example.ronniepad.R
+import com.example.ronniepad.data.npcs.ExtraNpcsCatalog
 import com.example.ronniepad.model.AffinityDialogueRank
 import com.example.ronniepad.model.CompanionInfo
 import com.example.ronniepad.model.NpcInfo
@@ -237,21 +238,24 @@ object CompanionsCatalog {
             id = "mika",
             name = "Mika",
             role = "NPC • Repostería Cozy",
-            avatarRes = R.drawable.img_npc_mika
+            avatarRes = R.drawable.img_npc_mika,
+            signatureColorHex = com.example.ronniepad.ui.theme.CharacterMasterColors.npcBaseColorHex("mika")
         ),
         NpcInfo(
             id = "elliot",
             name = "Elliot",
             role = "NPC • Librería del Barrio",
-            avatarRes = R.drawable.img_npc_elliot
+            avatarRes = R.drawable.img_npc_elliot,
+            signatureColorHex = com.example.ronniepad.ui.theme.CharacterMasterColors.npcBaseColorHex("elliot")
         ),
         NpcInfo(
             id = "clara",
             name = "Clara",
             role = "NPC • Floristería Pastel",
-            avatarRes = R.drawable.img_expr_happy // Reemplaza luego con R.drawable.tu_npc_clara si deseas
+            avatarRes = R.drawable.img_expr_happy, // Reemplaza luego con R.drawable.tu_npc_clara si deseas
+            signatureColorHex = com.example.ronniepad.ui.theme.CharacterMasterColors.npcBaseColorHex("clara")
         )
-    )
+    ) + ExtraNpcsCatalog.extraNpcs
 
     fun byId(id: String): CompanionInfo =
         companions.firstOrNull { it.id == id } ?: companions.first()

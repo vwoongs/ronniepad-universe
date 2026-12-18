@@ -25,12 +25,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import android.os.SystemClock
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +49,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,6 +69,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -72,6 +83,7 @@ import com.example.ronniepad.model.FurnitureItem
 import com.example.ronniepad.model.PlacedSticker
 import com.example.ronniepad.model.UserStateDoc
 import com.example.ronniepad.ui.theme.LocalRonniepadPalette
+import com.example.ronniepad.ui.theme.effectiveColor
 import kotlin.math.roundToInt
 
 @Composable
@@ -80,8 +92,11 @@ fun InteractiveRoomCanvas(
     companionHappyPulse: Boolean,
     onTapRonnie: () -> Unit,
     onTapCompanion: () -> Unit,
+    onToggleRonnie: () -> Unit = {},
+    onToggleCompanion: () -> Unit = {},
     onMoveSticker: (placementId: String, xRatio: Float, yRatio: Float) -> Unit,
     onRemoveSticker: (placementId: String) -> Unit,
+    onEditRoomName: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val palette = LocalRonniepadPalette.current
@@ -96,6 +111,8 @@ fun InteractiveRoomCanvas(
     var panX by remember { mutableFloatStateOf(0f) }
     var panY by remember { mutableFloatStateOf(0f) }
     var selectedStickerId by remember { mutableStateOf<String?>(null) }
+    var showViewMenu by remember { mutableStateOf(false) }
+    var lastViewMenuDismissUptimeMs by remember { mutableLongStateOf(0L) }
 
     val ronnieTargetX = when {
         user.showRonnie && user.showCompanion -> 0.34f
@@ -363,56 +380,223 @@ fun InteractiveRoomCanvas(
             }
         }
 
-        // Top-right Zoom Controls (touch + emulator friendly)
-        Surface(
+        // Single Corner Menu Button (Ronnie visibility, Selected Companion visibility & Zoom)
+        Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(10.dp),
-            shape = RoundedCornerShape(16.dp),
-            color = palette.surface.copy(alpha = 0.90f),
-            border = BorderStroke(1.dp, palette.border),
-            shadowElevation = 3.dp
+                .padding(6.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = {
-                        val next = (scale - 0.35f).coerceIn(1.0f, 2.6f)
-                        val (cx, cy) = clampPan(panX, panY, next)
-                        scale = next
-                        panX = cx
-                        panY = cy
-                    },
-                    modifier = Modifier.testTag("room_zoom_out")
+            IconButton(
+                onClick = {
+                    val now = SystemClock.uptimeMillis()
+                    if (showViewMenu) {
+                        showViewMenu = false
+                    } else if (now - lastViewMenuDismissUptimeMs > 250L) {
+                        showViewMenu = true
+                    }
+                },
+                modifier = Modifier.testTag("room_view_menu_button")
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = palette.surface.copy(alpha = 0.92f),
+                    border = BorderStroke(1.dp, palette.border),
+                    shadowElevation = 3.dp,
+                    modifier = Modifier.size(38.dp)
                 ) {
-                    Icon(Icons.Filled.Remove, contentDescription = "Alejar habitación", tint = palette.textPrimary)
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.Tune,
+                            contentDescription = "Controles de vista y zoom",
+                            tint = palette.primary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
                 }
+            }
+
+            DropdownMenu(
+                expanded = showViewMenu,
+                onDismissRequest = {
+                    showViewMenu = false
+                    lastViewMenuDismissUptimeMs = SystemClock.uptimeMillis()
+                },
+                containerColor = palette.surface
+            ) {
                 Text(
-                    text = "${(scale * 100).roundToInt()}%",
+                    text = "Vista de habitación ♡",
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = palette.primary
+                    color = palette.primary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
                 )
-                IconButton(
-                    onClick = {
-                        val next = (scale + 0.35f).coerceIn(1.0f, 2.6f)
-                        val (cx, cy) = clampPan(panX, panY, next)
-                        scale = next
-                        panX = cx
-                        panY = cy
+                HorizontalDivider(color = palette.border)
+                DropdownMenuItem(
+                    text = {
+                        Row(
+                            modifier = Modifier.widthIn(min = 210.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Edit,
+                                contentDescription = null,
+                                tint = palette.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Editar nombre de habitación",
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = palette.textPrimary
+                            )
+                        }
                     },
-                    modifier = Modifier.testTag("room_zoom_in")
+                    onClick = {
+                        showViewMenu = false
+                        onEditRoomName()
+                    },
+                    modifier = Modifier.testTag("room_edit_name_menu_item")
+                )
+                HorizontalDivider(color = palette.border)
+                DropdownMenuItem(
+                    text = {
+                        Row(
+                            modifier = Modifier.widthIn(min = 210.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (user.showRonnie) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                                    contentDescription = null,
+                                    tint = if (user.showRonnie) palette.primary else palette.textSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = user.displayName,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = palette.textPrimary
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = if (user.showRonnie) palette.primary.copy(alpha = 0.14f) else palette.surfaceVariant
+                            ) {
+                                Text(
+                                    text = if (user.showRonnie) "Visible" else "Oculta",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (user.showRonnie) palette.primary else palette.textSecondary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    },
+                    onClick = onToggleRonnie,
+                    modifier = Modifier.testTag("toggle_ronnie_chip")
+                )
+                DropdownMenuItem(
+                    text = {
+                        Row(
+                            modifier = Modifier.widthIn(min = 210.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (user.showCompanion) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                                    contentDescription = null,
+                                    tint = if (user.showCompanion) activeCompanion.effectiveColor() else palette.textSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = activeCompanion.name,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = palette.textPrimary
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = if (user.showCompanion) activeCompanion.effectiveColor().copy(alpha = 0.14f) else palette.surfaceVariant
+                            ) {
+                                Text(
+                                    text = if (user.showCompanion) "Visible" else "Oculto",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (user.showCompanion) activeCompanion.effectiveColor() else palette.textSecondary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    },
+                    onClick = onToggleCompanion,
+                    modifier = Modifier.testTag("toggle_companion_chip")
+                )
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = palette.border)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = "Acercar habitación", tint = palette.textPrimary)
-                }
-                if (scale > 1.02f) {
-                    IconButton(
-                        onClick = {
-                            scale = 1f
-                            panX = 0f
-                            panY = 0f
-                        },
-                        modifier = Modifier.testTag("room_zoom_reset")
+                    Text(
+                        text = "Zoom de habitación",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = palette.textSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
                     ) {
-                        Icon(Icons.Filled.RestartAlt, contentDescription = "Restablecer zoom", tint = palette.secondary)
+                        IconButton(
+                            onClick = {
+                                val next = (scale - 0.35f).coerceIn(1.0f, 2.6f)
+                                val (cx, cy) = clampPan(panX, panY, next)
+                                scale = next
+                                panX = cx
+                                panY = cy
+                            },
+                            modifier = Modifier.testTag("room_zoom_out")
+                        ) {
+                            Icon(Icons.Filled.Remove, contentDescription = "Alejar habitación", tint = palette.textPrimary)
+                        }
+                        Text(
+                            text = "${(scale * 100).roundToInt()}%",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = palette.primary,
+                            modifier = Modifier.padding(horizontal = 6.dp)
+                        )
+                        IconButton(
+                            onClick = {
+                                val next = (scale + 0.35f).coerceIn(1.0f, 2.6f)
+                                val (cx, cy) = clampPan(panX, panY, next)
+                                scale = next
+                                panX = cx
+                                panY = cy
+                            },
+                            modifier = Modifier.testTag("room_zoom_in")
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = "Acercar habitación", tint = palette.textPrimary)
+                        }
+                        if (scale > 1.02f) {
+                            IconButton(
+                                onClick = {
+                                    scale = 1f
+                                    panX = 0f
+                                    panY = 0f
+                                },
+                                modifier = Modifier.testTag("room_zoom_reset")
+                            ) {
+                                Icon(Icons.Filled.RestartAlt, contentDescription = "Restablecer zoom", tint = palette.secondary)
+                            }
+                        }
                     }
                 }
             }
@@ -608,8 +792,8 @@ private fun CompanionLayeredSprite(
                     modifier = Modifier
                         .size(76.dp)
                         .clip(CircleShape)
-                        .background(companion.signatureColor.copy(alpha = 0.25f))
-                        .border(2.dp, companion.signatureColor, CircleShape)
+                        .background(companion.effectiveColor().copy(alpha = 0.25f))
+                        .border(2.dp, companion.effectiveColor(), CircleShape)
                 )
                 Image(
                     painter = painterResource(id = portraitRes),
@@ -623,7 +807,7 @@ private fun CompanionLayeredSprite(
                     Icon(
                         imageVector = Icons.Filled.Favorite,
                         contentDescription = null,
-                        tint = companion.signatureColor,
+                        tint = companion.effectiveColor(),
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .size(22.dp)
@@ -674,12 +858,12 @@ private fun CompanionLayeredSprite(
         Surface(
             shape = RoundedCornerShape(10.dp),
             color = palette.surface.copy(alpha = 0.92f),
-            border = BorderStroke(1.dp, companion.signatureColor.copy(alpha = 0.6f))
+            border = BorderStroke(1.dp, companion.effectiveColor().copy(alpha = 0.6f))
         ) {
             Text(
                 text = "${companion.name} • ${outfit.badgeEmoji}",
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = companion.signatureColor,
+                color = companion.effectiveColor(),
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
             )
         }

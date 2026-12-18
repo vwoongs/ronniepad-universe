@@ -97,6 +97,13 @@ val RonniepadTypography = Typography(
     )
 )
 
+fun fontFamilyForId(fontFamilyId: String): FontFamily = when (fontFamilyId) {
+    "serif" -> FontFamily.Serif
+    "sans_serif" -> FontFamily.SansSerif
+    "monospace" -> FontFamily.Monospace
+    else -> QuicksandFontFamily
+}
+
 fun typographyForAppearance(
     fontFamilyId: String,
     largeText: Boolean,
@@ -144,7 +151,7 @@ fun typographyForAppearance(
             fontWeight = finalWeight,
             fontSize = fontSize * scale,
             lineHeight = lineHeight * scale * lineBoost,
-            letterSpacing = if (letterSpacing.value.isNaN()) extraSpacing else (letterSpacing + extraSpacing)
+            letterSpacing = if (letterSpacing.value.isNaN()) extraSpacing else (letterSpacing.value + extraSpacing.value).sp
         )
     }
 

@@ -56,12 +56,12 @@ data class UserStateDoc(
     val showRonnie: Boolean = true,
     val showCompanion: Boolean = true,
     val companionOutfits: List<String> = listOf(
-        "jasper:comp_hoodie",
-        "johannes:comp_cardigan",
-        "june:comp_coat",
-        "jiwan:comp_knit",
-        "dante:comp_royal",
-        "jt:comp_casual"
+        "jasper:jasper_hoodie",
+        "johannes:johannes_cardigan",
+        "june:june_coat",
+        "jiwan:jiwan_knit",
+        "dante:dante_royal",
+        "jt:jt_casual"
     ),
     val unlockedStickers: List<String> = listOf(
         "stk_star_pillow",
@@ -79,7 +79,7 @@ data class UserStateDoc(
     val volumeLevel: Long = 80L,
     val largeTextEnabled: Boolean = false,
     val highContrastEnabled: Boolean = false,
-    val themeShadeMode: String = "light",
+    val themeShadeMode: String = "medium",
     val themeAccentId: String = "pink",
     val ronnieSkinId: String = "skin_ronnie_classic",
     val profileIconType: String = "skin",

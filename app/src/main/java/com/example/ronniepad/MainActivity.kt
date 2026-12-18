@@ -42,8 +42,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.ronniepad.data.firebase.RonniepadRepository
+import com.example.ronniepad.data.local.AdminConfig
 import com.example.ronniepad.data.local.GuestPreferences
 import com.example.ronniepad.data.local.LocalGuestRepository
+import com.example.ronniepad.data.local.ProfilePostsRules
+import com.example.ronniepad.data.local.ProfilePostsStore
+import com.example.ronniepad.data.local.ProfileTwitterPost
+import com.example.ronniepad.data.local.ThemeAppearanceStore
 import com.example.ronniepad.monetization.AdMobRewardedManager
 import com.example.ronniepad.monetization.PlayBillingManager
 import com.example.ronniepad.ui.auth.AuthScreen
@@ -59,7 +64,7 @@ import com.example.ronniepad.ui.screens.HomeRoomScreen
 import com.example.ronniepad.ui.screens.MergeScreen
 import com.example.ronniepad.ui.screens.MoreScreen
 import com.example.ronniepad.ui.screens.MoreToolDestination
-import com.example.ronniepad.ui.screens.ProfileScreen
+import com.example.ronniepad.ui.screens.MyworldScreen
 import com.example.ronniepad.ui.screens.ProfileViewerDialog
 import com.example.ronniepad.ui.screens.StoriesScreen
 import com.example.ronniepad.ui.theme.RonniepadTheme
@@ -108,6 +113,7 @@ private fun RonniepadRoot() {
                 RonniepadAuthenticatedShell(
                     uid = activeUser.uid,
                     displayName = activeUser.displayName,
+                    activeUserEmail = activeUser.email,
                     isGuestMode = false,
                     localGuestRepo = localGuestRepo,
                     guestPrefs = guestPrefs,
@@ -123,6 +129,7 @@ private fun RonniepadRoot() {
                 RonniepadAuthenticatedShell(
                     uid = LocalGuestRepository.GUEST_USER_ID,
                     displayName = "Ronnie",
+                    activeUserEmail = null,
                     isGuestMode = true,
                     localGuestRepo = localGuestRepo,
                     guestPrefs = guestPrefs,
@@ -154,6 +161,7 @@ private fun RonniepadRoot() {
 private fun RonniepadAuthenticatedShell(
     uid: String,
     displayName: String?,
+    activeUserEmail: String?,
     isGuestMode: Boolean,
     localGuestRepo: LocalGuestRepository,
     guestPrefs: GuestPreferences,
@@ -163,6 +171,40 @@ private fun RonniepadAuthenticatedShell(
     val appContext = context.applicationContext
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
+    val appearanceStore = remember(appContext) { ThemeAppearanceStore(appContext) }
+    val appearance by appearanceStore.state.collectAsStateWithLifecycle()
+    val profilePostsStore = remember(appContext, uid) { ProfilePostsStore(appContext, uid) }
+    val cycleStore = remember(appContext) { com.example.ronniepad.data.local.CycleTrackerStore(appContext) }
+    val cycleState by cycleStore.state.collectAsStateWithLifecycle()
+    val myworldStore = remember(appContext, uid) { com.example.ronniepad.data.local.MyworldStore(appContext, uid) }
+    val myworldTweets by myworldStore.tweets.collectAsStateWithLifecycle()
+    val customAvatars by myworldStore.customAvatars.collectAsStateWithLifecycle()
+    val hiddenGalleryImages by myworldStore.hiddenGalleryImages.collectAsStateWithLifecycle()
+    val boyRelationshipStatuses by myworldStore.boyRelationshipStatuses.collectAsStateWithLifecycle()
+    val isCreatorAdmin = remember(isGuestMode, activeUserEmail) {
+        !isGuestMode && AdminConfig.isAdminEmail(activeUserEmail)
+    }
+
+    val ronnieMyworldPosts = remember(myworldTweets) {
+        myworldTweets
+            .filter { it.authorId == "ronnie" && it.replyToTweetId == null }
+            .map { tweet ->
+            ProfileTwitterPost(
+                id = tweet.id,
+                body = tweet.body,
+                tag = tweet.tag,
+                imageFileName = tweet.imageFileNames.firstOrNull() ?: "",
+                imageFileNames = tweet.imageFileNames,
+                createdAtEpochMs = tweet.createdAtEpochMs,
+                liked = tweet.likedByRonnie,
+                likesCount = tweet.likesCount,
+                reposted = false,
+                repostsCount = (tweet.likesCount / 4).coerceAtLeast(0),
+                bookmarked = tweet.bookmarkedByRonnie,
+                isPinned = tweet.isPinned
+            )
+        }
+    }
 
     val viewModel: RonniepadViewModel = viewModel(
         key = uid,
@@ -270,13 +312,17 @@ private fun RonniepadAuthenticatedShell(
         }
     }
 
-    val readyUser = (uiState as? RonniepadUiState.Ready)?.user
+    val readyState = uiState as? RonniepadUiState.Ready
+    val readyUser = readyState?.user
+    val readyCompanions = readyState?.companions ?: emptyMap()
     RonniepadTheme(
         themeId = readyUser?.profileThemeId ?: "coquette_pink",
-        themeShadeMode = readyUser?.themeShadeMode ?: "light",
+        themeShadeMode = readyUser?.themeShadeMode ?: "medium",
         themeAccentId = readyUser?.themeAccentId ?: "pink",
         largeTextEnabled = readyUser?.largeTextEnabled ?: false,
-        highContrastEnabled = readyUser?.highContrastEnabled ?: false
+        highContrastEnabled = readyUser?.highContrastEnabled ?: false,
+        appearance = appearance,
+        companionsProgress = readyCompanions
     ) {
         when (val state = uiState) {
             RonniepadUiState.Loading -> {
@@ -358,6 +404,7 @@ private fun RonniepadAuthenticatedShell(
                                     isGuestMode = isGuestMode,
                                     onProfileClick = { showProfileViewer = true },
                                     onEnergyClick = { showEnergyDialog = true },
+                                    onWatchEnergyAd = launchRewardedAd,
                                     onSelectPreferredCurrency = viewModel::setPreferredCurrency,
                                     onOpenShop = {
                                         moreInitialDest = MoreToolDestination.SHOP
@@ -406,6 +453,12 @@ private fun RonniepadAuthenticatedShell(
                                         user = state.user,
                                         companionsProgress = state.companions,
                                         boardCells = state.boardCells,
+                                        roomName = appearance.roomName,
+                                        cycleState = cycleState,
+                                        onUpdateRoomName = { newName ->
+                                            val clean = newName.trim().take(24).ifBlank { "A cozy place" }
+                                            appearanceStore.update { it.copy(roomName = clean) }
+                                        },
                                         isGuestMode = isGuestMode,
                                         showCloudInviteBanner = showCloudInviteBanner,
                                         onConnectGoogleAccount = connectGoogleAccount,
@@ -443,6 +496,7 @@ private fun RonniepadAuthenticatedShell(
                                         celebration = orderCelebration,
                                         canFulfill = { order -> viewModel.canFulfillOrder(order, state.boardCells, nowEpochMs) },
                                         onCellTap = viewModel::onCellTapped,
+                                        onCellDrag = viewModel::onBoardItemDragged,
                                         onMoveSelectedToStorage = viewModel::moveSelectedToFirstFreeStorage,
                                         onGenerate = viewModel::generateFrom,
                                         onMultiplierChange = viewModel::setMultiplier,
@@ -452,12 +506,16 @@ private fun RonniepadAuthenticatedShell(
                                         onDeliverOrder = viewModel::deliverOrder,
                                         onRejectOrder = viewModel::rejectOrder,
                                         onDismissCelebration = viewModel::dismissOrderCelebration,
-                                        onWatchEnergyAd = launchRewardedAd
+                                        onWatchEnergyAd = launchRewardedAd,
+                                        onUpdateAppearance = { transform -> appearanceStore.update(transform) }
                                     )
                                     RonniepadTab.STORIES -> StoriesScreen(
                                         user = state.user,
                                         companionsProgress = state.companions,
                                         trueRouteCelebration = trueRouteCelebration,
+                                        isCreatorAdmin = isCreatorAdmin,
+                                        appearance = appearance,
+                                        onUpdateAppearance = { transform -> appearanceStore.update(transform) },
                                         onUnlockBranch = viewModel::unlockStoryBranch,
                                         onRecordChoice = viewModel::recordStoryChoice,
                                         onCompleteEpisode = viewModel::completeStoryEpisode,
@@ -467,14 +525,57 @@ private fun RonniepadAuthenticatedShell(
                                             currentTab = RonniepadTab.HOME
                                         }
                                     )
-                                    RonniepadTab.PROFILE -> ProfileScreen(
+                                    RonniepadTab.PROFILE -> MyworldScreen(
                                         user = state.user,
                                         companionsProgress = state.companions,
+                                        tweets = myworldTweets,
+                                        profilePosts = ronnieMyworldPosts,
+                                        customAvatars = customAvatars,
+                                        hiddenGalleryImages = hiddenGalleryImages,
+                                        boyCustomStatuses = boyRelationshipStatuses,
+                                        onToggleHideGalleryItem = myworldStore::toggleGalleryImageHidden,
+                                        onSetAllGalleryHidden = myworldStore::setAllGalleryImagesHidden,
+                                        isCreatorAdmin = isCreatorAdmin,
+                                        onPublishPost = { body, tag, images, isPrivate, visibleBoyIds ->
+                                            val eligibleBoys = state.companions.filter { (_, prog) -> prog.affinityLevel > 2 }.keys.toList()
+                                            myworldStore.publishRonniePost(
+                                                body = body,
+                                                tag = tag,
+                                                images = images,
+                                                eligibleBoyIds = eligibleBoys,
+                                                playerLevel = state.user.playerLevel,
+                                                isPrivate = isPrivate,
+                                                visibleBoyIds = visibleBoyIds
+                                            )
+                                            viewModel.showToast(if (isPrivate) "Post privado guardado ♡" else "Post publicado en Myworld ♡")
+                                        },
+                                        onUpdatePost = { tweetId, body, tag, images ->
+                                            myworldStore.updateRonniePost(tweetId, body, tag, images)
+                                            viewModel.showToast("Post actualizado ♡")
+                                        },
+                                        onAdminPublish = { authorId, authorType, body, tag, images, replyOptions, replyAffinities ->
+                                            myworldStore.adminPublishPost(authorId, authorType, body, tag, images, replyOptions, replyAffinities)
+                                            viewModel.showToast("Publicación oficial admin publicada ✨")
+                                        },
+                                        onReplyToBoy = { tweetId, replyText, boyName, boyId, affinityGain ->
+                                            myworldStore.replyToBoyTweet(tweetId, replyText, boyName)
+                                            viewModel.addCompanionAffinity(boyId, affinityGain)
+                                            viewModel.showToast("Respuesta enviada a " + boyName + " (+" + affinityGain + " Afinidad) ♡")
+                                        },
+                                        onToggleLike = myworldStore::toggleLike,
+                                        onToggleBookmark = myworldStore::toggleBookmark,
+                                        onTogglePin = myworldStore::togglePin,
+                                        onDeleteTweet = myworldStore::deleteTweet,
+                                        onSetBoyAvatar = myworldStore::setBoyCustomAvatar,
                                         onSelectTheme = viewModel::selectProfileTheme,
                                         onSelectBoyThemeAccent = viewModel::selectThemeAccent,
                                         onSelectRonnieSkin = viewModel::selectRonnieSkin,
                                         onUpdateProfileMedia = viewModel::updateProfileMedia,
                                         onUpdateRelationship = viewModel::updateRelationshipStatus,
+                                        onSetBoyRelationshipStatus = myworldStore::setBoyRelationshipStatus,
+                                        onUpdateUsername = viewModel::updateUsername,
+                                        onUpdateDisplayName = viewModel::updateDisplayName,
+                                        onShowMessage = viewModel::showToast,
                                         onUpdateProfile = viewModel::updateProfile
                                     )
                                     RonniepadTab.MORE -> MoreScreen(
@@ -488,6 +589,9 @@ private fun RonniepadAuthenticatedShell(
                                         initialGiftTab = moreInitialGiftTab,
                                         billingState = billingState,
                                         adLoadState = adLoadState,
+                                        cycleStore = cycleStore,
+                                        appearance = appearance,
+                                        onUpdateAppearance = { transform -> appearanceStore.update(transform) },
                                         onDestinationHandled = {
                                             moreInitialDest = MoreToolDestination.HUB
                                         },
@@ -519,7 +623,8 @@ private fun RonniepadAuthenticatedShell(
                                             } else {
                                                 signOutFromRonniepad(credentialManager, scope)
                                             }
-                                        }
+                                        },
+                                        onShowMessage = viewModel::showToast
                                     )
                                 }
                             }
@@ -530,6 +635,13 @@ private fun RonniepadAuthenticatedShell(
                         ProfileViewerDialog(
                             user = state.user,
                             companionsProgress = state.companions,
+                            posts = ronnieMyworldPosts,
+                            hiddenGalleryImages = hiddenGalleryImages,
+                            boyCustomStatuses = boyRelationshipStatuses,
+                            onToggleHideGalleryItem = myworldStore::toggleGalleryImageHidden,
+                            onToggleLike = myworldStore::toggleLike,
+                            onToggleRepost = { id -> myworldStore.toggleLike(id) },
+                            onToggleBookmark = myworldStore::toggleBookmark,
                             onDismiss = { showProfileViewer = false }
                         )
                     }

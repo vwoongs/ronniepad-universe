@@ -28,20 +28,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.CardGiftcard
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,28 +59,27 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ronniepad.data.catalog.CustomizationCatalog
+import com.example.ronniepad.data.local.CycleTrackerStore
+import com.example.ronniepad.data.local.ThemeAppearancePrefs
 import com.example.ronniepad.model.CompanionProgressDoc
 import com.example.ronniepad.model.PlayerNoteDoc
 import com.example.ronniepad.model.UserStateDoc
 import com.example.ronniepad.monetization.AdLoadState
 import com.example.ronniepad.monetization.BillingUiState
+import com.example.ronniepad.ui.components.RonniepadActionButton
 import com.example.ronniepad.ui.components.RonniepadPatternBackground
-import com.example.ronniepad.ui.components.RonniepadSectionBanner
 import com.example.ronniepad.ui.theme.DanteBlue
-import com.example.ronniepad.ui.theme.GoldCoinColor
 import com.example.ronniepad.ui.theme.JasperPurple
 import com.example.ronniepad.ui.theme.JtRed
 import com.example.ronniepad.ui.theme.JuneGreen
 import com.example.ronniepad.ui.theme.LocalRonniepadPalette
 import com.example.ronniepad.ui.theme.MintSuccess
-import java.time.LocalDate
-import java.time.format.TextStyle
 import java.util.Locale
 
 enum class MoreToolDestination {
-    HUB, SHOP, GIFTS, CALENDAR, NOTES, POMODORO, CALCULATOR, FOLLOW, SETTINGS
+    HUB, SHOP, CYCLE, CALENDAR, NOTES, POMODORO, CALCULATOR, FOLLOW, SETTINGS
 }
 
 private data class MoreMenuTile(
@@ -105,6 +102,9 @@ fun MoreScreen(
     initialGiftTab: Int,
     billingState: BillingUiState,
     adLoadState: AdLoadState,
+    cycleStore: CycleTrackerStore,
+    appearance: ThemeAppearancePrefs = ThemeAppearancePrefs(),
+    onUpdateAppearance: ((ThemeAppearancePrefs) -> ThemeAppearancePrefs) -> Unit = {},
     onDestinationHandled: () -> Unit,
     onFullScreenModeChanged: (Boolean) -> Unit = {},
     onBuyIapPack: (String) -> Unit,
@@ -114,14 +114,16 @@ fun MoreScreen(
     onRedeemCode: (String) -> Unit,
     onSelectPomodoroMode: (String) -> Unit,
     onStartOrStopPomodoro: (String) -> Unit,
-    onAddNote: (String, String) -> Unit,
+    onAddNote: (String, String, (String) -> Unit) -> Unit,
     onTogglePinNote: (PlayerNoteDoc) -> Unit,
     onDeleteNote: (String) -> Unit,
     onUpdateSettings: (Boolean, Boolean, Long, Boolean, Boolean, String, String) -> Unit,
     onConnectGoogleAccount: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onShowMessage: (String) -> Unit = {}
 ) {
     val palette = LocalRonniepadPalette.current
+    val cycleState by cycleStore.state.collectAsStateWithLifecycle()
     var currentDest by remember(initialDestination) { mutableStateOf(initialDestination) }
 
     LaunchedEffect(currentDest) {
@@ -140,36 +142,40 @@ fun MoreScreen(
             user = user,
             companionsProgress = companionsProgress,
             billingState = billingState,
+            adLoadState = adLoadState,
+            initialTab = initialGiftTab,
             onBack = { currentDest = MoreToolDestination.HUB; onDestinationHandled() },
             onBuyIapPack = onBuyIapPack,
-            onBuyCoinItem = onBuyCoinItem
-        )
-        MoreToolDestination.GIFTS -> GiftsRewardsSubScreen(
-            user = user,
-            initialTab = initialGiftTab,
-            adLoadState = adLoadState,
-            onBack = { currentDest = MoreToolDestination.HUB; onDestinationHandled() },
+            onBuyCoinItem = onBuyCoinItem,
             onClaimDailyGift = onClaimDailyGift,
             onWatchRewardedAd = onWatchRewardedAd,
             onRedeemCode = onRedeemCode
         )
+        MoreToolDestination.CYCLE -> CycleTrackerSubScreen(
+            user = user,
+            cycleStore = cycleStore,
+            onBack = { currentDest = MoreToolDestination.HUB; onDestinationHandled() },
+            onStatusMessage = onShowMessage
+        )
         MoreToolDestination.POMODORO -> PomodoroSubScreen(
             user = user,
+            companionsProgress = companionsProgress,
             nowEpochMs = nowEpochMs,
             onBack = { currentDest = MoreToolDestination.HUB; onDestinationHandled() },
             onSelectMode = onSelectPomodoroMode,
             onStartOrStop = onStartOrStopPomodoro
         )
-        MoreToolDestination.NOTES -> NotesSubScreen(
+        MoreToolDestination.NOTES -> JournalNotesSubScreen(
             notes = notes,
             onBack = { currentDest = MoreToolDestination.HUB; onDestinationHandled() },
             onAddNote = onAddNote,
             onTogglePin = onTogglePinNote,
             onDeleteNote = onDeleteNote
         )
-        MoreToolDestination.CALENDAR -> CalendarSubScreen(
+        MoreToolDestination.CALENDAR -> CalendarRemindersSubScreen(
             user = user,
-            onBack = { currentDest = MoreToolDestination.HUB; onDestinationHandled() }
+            onBack = { currentDest = MoreToolDestination.HUB; onDestinationHandled() },
+            onStatusMessage = onShowMessage
         )
         MoreToolDestination.CALCULATOR -> CalculatorSubScreen(
             onBack = { currentDest = MoreToolDestination.HUB; onDestinationHandled() }
@@ -180,20 +186,29 @@ fun MoreScreen(
         )
         MoreToolDestination.SETTINGS -> SettingsSubScreen(
             user = user,
+            companionsProgress = companionsProgress,
             hasPendingSync = hasPendingSync,
             isGuestMode = isGuestMode,
+            appearance = appearance,
+            onUpdateAppearance = onUpdateAppearance,
             onBack = { currentDest = MoreToolDestination.HUB; onDestinationHandled() },
             onUpdateSettings = onUpdateSettings,
             onConnectGoogleAccount = onConnectGoogleAccount,
             onSignOut = onSignOut
         )
         MoreToolDestination.HUB -> {
-            val tiles = remember(palette.primary, palette.secondary) {
+            val tiles = remember(palette.primary, palette.secondary, cycleState.isModuleEnabled, cycleState.isMedicalModuleEnabled) {
                 listOf(
-                    MoreMenuTile(MoreToolDestination.SHOP, "Tienda", "Boutique y paquetes", Icons.Filled.Storefront, palette.primary),
-                    MoreMenuTile(MoreToolDestination.GIFTS, "Regalos", "Diario, ads y códigos", Icons.Filled.CardGiftcard, GoldCoinColor),
-                    MoreMenuTile(MoreToolDestination.CALENDAR, "Calendario", "Eventos y check-in", Icons.Filled.CalendarMonth, DanteBlue),
-                    MoreMenuTile(MoreToolDestination.NOTES, "Notas", "Diario y apuntes", Icons.Filled.EditNote, JuneGreen),
+                    MoreMenuTile(MoreToolDestination.SHOP, "Tienda y Regalos", "Boutique, diario, ads y códigos", Icons.Filled.Storefront, palette.primary),
+                    MoreMenuTile(
+                        MoreToolDestination.CYCLE,
+                        "Ciclo y Cuidado",
+                        if (cycleState.isModuleEnabled || cycleState.isMedicalModuleEnabled) "Activo • Recordatorios" else "Opcional • Desactivado",
+                        Icons.Filled.WaterDrop,
+                        Color(0xFFE56B8D)
+                    ),
+                    MoreMenuTile(MoreToolDestination.CALENDAR, "Calendario y\nRecordatorios", "Google, eventos y avisos", Icons.Filled.CalendarMonth, DanteBlue),
+                    MoreMenuTile(MoreToolDestination.NOTES, "Diario y Notas", "Stickers, fotos y texto", Icons.Filled.EditNote, JuneGreen),
                     MoreMenuTile(MoreToolDestination.POMODORO, "Pomodoro", "Estudio, gym y trabajo", Icons.Filled.Timer, JasperPurple),
                     MoreMenuTile(MoreToolDestination.CALCULATOR, "Calculadora", "Cuentas minimalistas", Icons.Filled.Calculate, JtRed),
                     MoreMenuTile(MoreToolDestination.FOLLOW, "Comunidad", "Sobre Ronniepad", Icons.Filled.Favorite, palette.secondary),
@@ -204,21 +219,10 @@ fun MoreScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                RonniepadSectionBanner(
-                    eyebrow = "COZY TOOLS",
-                    title = "More ♡",
-                    subtitle = "Herramientas modernas y minimalistas a juego con tu tema",
-                    icon = Icons.Filled.Settings,
-                    accentColor = palette.primary,
-                    modifier = Modifier.widthIn(max = 700.dp)
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Featured Full-Screen Pomodoro Strip
+                // Featured Full-Screen Pomodoro Strip (Centered)
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -230,33 +234,40 @@ fun MoreScreen(
                     color = palette.primary.copy(alpha = 0.12f),
                     border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.35f))
                 ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = palette.primary,
-                            modifier = Modifier.size(44.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Filled.Timer, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                            Surface(
+                                shape = CircleShape,
+                                color = palette.primary,
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Filled.Timer, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                }
                             }
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Modo Enfoque Pantalla Completa",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = palette.textPrimary
-                            )
-                            Text(
-                                text = "Estudio, Ejercicio o Trabajo con Ronnie o los chicos",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.textSecondary
+                                color = palette.textPrimary,
+                                textAlign = TextAlign.Center
                             )
                         }
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = palette.primary)
+                        Text(
+                            text = "Estudio, Ejercicio o Trabajo con Ronnie o los chicos",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textSecondary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
 
@@ -282,7 +293,9 @@ fun MoreScreen(
                             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                         ) {
                             Column(
-                                modifier = Modifier.padding(16.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
@@ -304,125 +317,21 @@ fun MoreScreen(
                                     text = tile.title,
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = palette.textPrimary,
-                                    textAlign = TextAlign.Center
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth()
                                 )
                                 Text(
                                     text = tile.subtitle,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = palette.textSecondary,
-                                    textAlign = TextAlign.Center
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth()
                                 )
                             }
                         }
                     }
                 }
             }
-            }
-        }
-    }
-    }
-}
-
-@Composable
-private fun CalendarSubScreen(user: UserStateDoc, onBack: () -> Unit) {
-    val palette = LocalRonniepadPalette.current
-    val today = remember { LocalDate.now() }
-    val monthName = today.month.getDisplayName(TextStyle.FULL, Locale("es", "ES"))
-        .replaceFirstChar { it.uppercase() }
-    val checkedInToday = user.lastDailyGiftDate == today.toString()
-
-    RonniepadPatternBackground {
-    Column(modifier = Modifier.fillMaxSize()) {
-        MoreHeader("Calendario ♡", onBack)
-        LazyColumn(
-            contentPadding = PaddingValues(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp),
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = palette.surface),
-                    border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.35f))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = palette.primary,
-                            modifier = Modifier.size(62.dp)
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Text(
-                                    text = monthName.take(3).uppercase(),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White.copy(alpha = 0.85f)
-                                )
-                                Text(
-                                    text = "${today.dayOfMonth}",
-                                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = Color.White
-                                )
-                            }
-                        }
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = "$monthName ${today.year}",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = palette.textPrimary
-                            )
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(
-                                    imageVector = Icons.Filled.CheckCircle,
-                                    contentDescription = null,
-                                    tint = if (checkedInToday) MintSuccess else GoldCoinColor,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = if (checkedInToday) "Check-in diario completado" else "Regalo diario disponible en Regalos",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = palette.textSecondary
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            item {
-                CalendarEventCard("Festival de Lavanda", "Pedidos especiales de Jasper y Johannes con bonos extra", JasperPurple)
-            }
-            item {
-                CalendarEventCard("Tarde de Repostería", "Mika y Elliot buscan objetos de Tesoros y Neceseres", GoldCoinColor)
-            }
-            item {
-                CalendarEventCard("Club de Lectura Sereno", "June y J.T. recomiendan sesiones de enfoque de 25 min", JuneGreen)
-            }
-        }
-    }
-    }
-}
-
-@Composable
-private fun CalendarEventCard(title: String, desc: String, accent: Color) {
-    val palette = LocalRonniepadPalette.current
-    Card(
-        modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = palette.surface),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f))
-    ) {
-        Row(modifier = Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.size(width = 6.dp, height = 38.dp).clip(RoundedCornerShape(4.dp)).background(accent))
-            Column {
-                Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = palette.textPrimary)
-                Text(desc, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
             }
         }
     }
@@ -513,6 +422,15 @@ private fun CalculatorSubScreen(onBack: () -> Unit) {
                     row.forEach { key ->
                         val isOp = key in listOf("÷", "×", "-", "+")
                         val isClear = key == "C"
+                        val containerColor = when {
+                            isClear -> palette.secondary
+                            isOp -> palette.primary
+                            else -> palette.surfaceVariant
+                        }
+                        val contentColor = when {
+                            isClear || isOp -> calcContrastTextColor(containerColor)
+                            else -> palette.textPrimary
+                        }
                         Button(
                             onClick = {
                                 when (key) {
@@ -524,34 +442,35 @@ private fun CalculatorSubScreen(onBack: () -> Unit) {
                             modifier = Modifier.weight(1f).heightIn(min = 56.dp),
                             shape = RoundedCornerShape(18.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = when {
-                                    isClear -> palette.secondary.copy(alpha = 0.16f)
-                                    isOp -> palette.primary.copy(alpha = 0.18f)
-                                    else -> palette.surface
-                                },
-                                contentColor = when {
-                                    isClear -> palette.secondary
-                                    isOp -> palette.primary
-                                    else -> palette.textPrimary
-                                }
+                                containerColor = containerColor,
+                                contentColor = contentColor
                             ),
                             border = BorderStroke(1.dp, palette.border)
                         ) {
-                            Text(key, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                            Text(
+                                text = key,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                     }
                 }
             }
-            Button(
+            RonniepadActionButton(
+                text = "=",
                 onClick = { evaluate() },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                shape = RoundedCornerShape(18.dp)
-            ) {
-                Text("=", style = MaterialTheme.typography.titleLarge)
-            }
+                cornerRadius = 18.dp
+            )
         }
     }
     }
+}
+
+private fun calcContrastTextColor(background: Color): Color {
+    val luma = 0.299f * background.red + 0.587f * background.green + 0.114f * background.blue
+    return if (luma > 0.65f) Color(0xFF2B1E2E) else Color.White
 }
 
 @Composable
@@ -592,5 +511,6 @@ private fun FollowSubScreen(user: UserStateDoc, onBack: () -> Unit) {
                 }
             }
         }
+    }
     }
 }

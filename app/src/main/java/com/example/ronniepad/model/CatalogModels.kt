@@ -43,7 +43,10 @@ data class NpcInfo(
     val id: String,
     val name: String,
     val role: String,
-    @DrawableRes val avatarRes: Int
+    @DrawableRes val avatarRes: Int,
+    @DrawableRes val vnSpriteRes: Int? = null,
+    val signatureColorHex: Long = 0xFFC06C9BL,
+    val bio: String = ""
 )
 
 data class RonnieSkinDef(
@@ -94,6 +97,7 @@ data class OutfitBundle(
 
 data class CompanionOutfitDef(
     val id: String,
+    val companionId: String,
     val name: String,
     val styleLabel: String,
     val primaryHex: Long,
@@ -186,7 +190,12 @@ data class StoryNodeDef(
     val text: String,
     val useHappyPortrait: Boolean = false,
     val choices: List<StoryChoiceDef> = emptyList(),
-    val nextNodeId: String? = null
+    val nextNodeId: String? = null,
+    val frameType: String = "dialogue", // "dialogue" (con nombre), "narration" (solo texto sin nombre), "choice" (decisiones)
+    val speakerAvatarType: String = "auto", // "auto", "boy", "ronnie", "npc", "none"
+    val characterId: String = "", // ID de chico, skin de Ronnie o NPC extra
+    val outfitId: String = "", // ID de ropa/outfit (CustomizationCatalog.outfits / companionOutfits)
+    val expressionId: String = "neutral" // "neutral", "happy", "shy", "surprised"
 )
 
 data class StoryEpisodeDef(

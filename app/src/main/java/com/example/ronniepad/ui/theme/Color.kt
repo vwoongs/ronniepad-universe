@@ -18,13 +18,13 @@ val GemPurpleColor = Color(0xFFA855F7)
 val EnergyAmberColor = Color(0xFFFBBF24)
 val MintSuccess = Color(0xFF34D399)
 
-// Companion signature pastel colors (Master Prompt §6)
-val JasperPurple = Color(0xFF8B5CF6)
-val JohannesBeige = Color(0xFFD6B48F)
-val JuneGreen = Color(0xFF4CAF7D)
-val JiwanSilver = Color(0xFF9CA3AF)
-val DanteBlue = Color(0xFF4F7CAC)
-val JtRed = Color(0xFFE06D6D)
+// Companion signature pastel colors (sincronizados con Sección Máster CharacterMasterColors.kt)
+val JasperPurple = CharacterMasterColors.boyBaseColor("jasper")
+val JohannesBeige = CharacterMasterColors.boyBaseColor("johannes")
+val JuneGreen = CharacterMasterColors.boyBaseColor("june")
+val JiwanSilver = CharacterMasterColors.boyBaseColor("jiwan")
+val DanteBlue = CharacterMasterColors.boyBaseColor("dante")
+val JtRed = CharacterMasterColors.boyBaseColor("jt")
 
 data class RonniepadPalette(
     val id: String,
@@ -185,7 +185,7 @@ fun shadeAndAccentForProfileTheme(themeId: String): Pair<String, String> = when 
     "angelcore" -> "light" to "blue"
     "gothic_romance" -> "dark" to "pink"
     "cloudy_day" -> "medium" to "silver"
-    else -> "light" to "pink"
+    else -> "medium" to "pink"
 }
 
 fun resolvePalette(
@@ -197,9 +197,28 @@ fun resolvePalette(
     useCustomBackground: Boolean = false,
     customBackgroundArgb: Long = 0xFFFFF4F9L,
     textColorMode: String = "auto",
-    customTextArgb: Long = 0xFF4A3147L
+    customTextArgb: Long = 0xFF4A3147L,
+    boyCustomColorsArgb: Map<String, Long> = emptyMap(),
+    companionsProgress: Map<String, com.example.ronniepad.model.CompanionProgressDoc> = emptyMap()
 ): RonniepadPalette {
     val presetAccent = AllRonniepadThemeAccents.firstOrNull { it.id == themeAccentId } ?: RonniepadThemeAccents.first()
+    val customBoyId = if (themeAccentId.startsWith("boy_")) themeAccentId.removePrefix("boy_") else null
+    val customBoyArgb = if (customBoyId != null && CharacterMasterColors.isBoyCustomColorUnlocked(companionsProgress[customBoyId])) {
+        boyCustomColorsArgb[customBoyId]
+    } else null
+    val resolvedPresetAccent = if (customBoyArgb != null) {
+        val boyColor = Color(customBoyArgb)
+        presetAccent.copy(
+            primary = boyColor,
+            secondary = androidx.compose.ui.graphics.lerp(boyColor, Color.Black, 0.22f),
+            darkPrimary = androidx.compose.ui.graphics.lerp(boyColor, Color.White, 0.32f),
+            darkSecondary = androidx.compose.ui.graphics.lerp(boyColor, Color.White, 0.50f),
+            lightTintBg = androidx.compose.ui.graphics.lerp(boyColor, Color.White, 0.94f),
+            mediumBg = androidx.compose.ui.graphics.lerp(boyColor, Color.White, 0.80f)
+        )
+    } else {
+        presetAccent
+    }
     val customAccentColor = Color(customAccentArgb)
     val accent = if (useCustomAccent) {
         ThemeAccentOption(
@@ -213,7 +232,7 @@ fun resolvePalette(
             mediumBg = androidx.compose.ui.graphics.lerp(customAccentColor, Color.White, 0.80f)
         )
     } else {
-        presetAccent
+        resolvedPresetAccent
     }
 
     val basePalette = when (themeShadeMode) {
@@ -232,7 +251,7 @@ fun resolvePalette(
         )
         "medium" -> RonniepadPalette(
             id = "medium_${accent.id}",
-            label = "Medio • ${accent.label}",
+            label = "Normal • ${accent.label}",
             background = accent.mediumBg,
             surface = if (highContrast) Color(0xFFFBF8FD) else Color(0xFFF7F2FA),
             surfaceVariant = accent.mediumBg.copy(alpha = 0.72f),

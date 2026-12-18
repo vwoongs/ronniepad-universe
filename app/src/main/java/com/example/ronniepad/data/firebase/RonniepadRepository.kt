@@ -245,7 +245,7 @@ class RonniepadRepository(
                         "volumeLevel" to gUser.volumeLevel.coerceIn(0L, 100L),
                         "largeTextEnabled" to gUser.largeTextEnabled,
                         "highContrastEnabled" to gUser.highContrastEnabled,
-                        "themeShadeMode" to (if (gUser.themeShadeMode in listOf("light", "medium", "dark")) gUser.themeShadeMode else "light"),
+                        "themeShadeMode" to (if (gUser.themeShadeMode in listOf("light", "medium", "dark")) gUser.themeShadeMode else "medium"),
                         "themeAccentId" to gUser.themeAccentId.take(30).ifEmpty { "pink" },
                         "ronnieSkinId" to gUser.ronnieSkinId.take(40).ifEmpty { "skin_ronnie_classic" },
                         "profileIconType" to (if (gUser.profileIconType in listOf("skin", "character", "local")) gUser.profileIconType else "skin"),
@@ -318,7 +318,7 @@ class RonniepadRepository(
                         "volumeLevel" to 80L,
                         "largeTextEnabled" to false,
                         "highContrastEnabled" to false,
-                        "themeShadeMode" to "light",
+                        "themeShadeMode" to "medium",
                         "themeAccentId" to "pink",
                         "ronnieSkinId" to "skin_ronnie_classic",
                         "profileIconType" to "skin",
@@ -784,7 +784,7 @@ class RonniepadRepository(
         }
     }
 
-    override suspend fun addNote(userId: String, title: String, content: String): Result<Unit> {
+    override suspend fun addNote(userId: String, title: String, content: String): Result<String> {
         val trimmedTitle = title.trim().take(80)
         val trimmedContent = content.trim().take(2000)
         require(trimmedTitle.isNotEmpty()) { "El título no puede estar vacío." }
@@ -802,7 +802,7 @@ class RonniepadRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
-            Result.success(Unit)
+            Result.success(noteId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

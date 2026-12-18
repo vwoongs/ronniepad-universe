@@ -11,9 +11,13 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.ronniepad.data.local.ThemeAppearancePrefs
+import com.example.ronniepad.model.CompanionProgressDoc
 
 val LocalRonniepadPalette = staticCompositionLocalOf { RonniepadProfileThemes.first() }
 val LocalRonniepadAppearance = staticCompositionLocalOf { ThemeAppearancePrefs() }
+val LocalRonniepadBoyColors = staticCompositionLocalOf<Map<String, Color>> {
+    CharacterMasterColors.boyBaseColorsHex.mapValues { (_, hex) -> Color(hex) }
+}
 
 val RonniepadShapes = Shapes(
     extraSmall = RoundedCornerShape(10.dp),
@@ -26,13 +30,15 @@ val RonniepadShapes = Shapes(
 @Composable
 fun RonniepadTheme(
     themeId: String = "coquette_pink",
-    themeShadeMode: String = "light",
+    themeShadeMode: String = "medium",
     themeAccentId: String = "pink",
     largeTextEnabled: Boolean = false,
     highContrastEnabled: Boolean = false,
     appearance: ThemeAppearancePrefs = ThemeAppearancePrefs(),
+    companionsProgress: Map<String, CompanionProgressDoc> = emptyMap(),
     content: @Composable () -> Unit
 ) {
+    val boyColorsMap = CharacterMasterColors.resolvedBoyColorsMap(appearance, companionsProgress)
     val palette = resolvePalette(
         themeShadeMode = themeShadeMode,
         themeAccentId = themeAccentId,
@@ -42,16 +48,30 @@ fun RonniepadTheme(
         useCustomBackground = appearance.useCustomBackground,
         customBackgroundArgb = appearance.customBackgroundArgb,
         textColorMode = appearance.textColorMode,
-        customTextArgb = appearance.customTextArgb
+        customTextArgb = appearance.customTextArgb,
+        boyCustomColorsArgb = appearance.boyCustomColorsArgb,
+        companionsProgress = companionsProgress
     )
+    val buttonPrimary = if (appearance.useCustomButtonColors) Color(appearance.customButtonPrimaryArgb) else palette.primary
+    val buttonSecondary = if (appearance.useCustomButtonColors) Color(appearance.customButtonSecondaryArgb) else palette.secondary
+    val onButtonPrimary = if ((0.299f * buttonPrimary.red + 0.587f * buttonPrimary.green + 0.114f * buttonPrimary.blue) > 0.68f) {
+        Color(0xFF2B1E2E)
+    } else {
+        Color.White
+    }
+    val onButtonSecondary = if ((0.299f * buttonSecondary.red + 0.587f * buttonSecondary.green + 0.114f * buttonSecondary.blue) > 0.68f) {
+        Color(0xFF2B1E2E)
+    } else {
+        Color.White
+    }
     val colorScheme = if (palette.isDark) {
         darkColorScheme(
-            primary = palette.primary,
-            onPrimary = Color(0xFF1A1220),
+            primary = buttonPrimary,
+            onPrimary = onButtonPrimary,
             primaryContainer = palette.surfaceVariant,
             onPrimaryContainer = palette.textPrimary,
-            secondary = palette.secondary,
-            onSecondary = Color(0xFF1A1220),
+            secondary = buttonSecondary,
+            onSecondary = onButtonSecondary,
             secondaryContainer = palette.surfaceVariant,
             onSecondaryContainer = palette.textPrimary,
             background = palette.background,
@@ -64,12 +84,12 @@ fun RonniepadTheme(
         )
     } else {
         lightColorScheme(
-            primary = palette.primary,
-            onPrimary = Color.White,
+            primary = buttonPrimary,
+            onPrimary = onButtonPrimary,
             primaryContainer = palette.surfaceVariant,
             onPrimaryContainer = palette.textPrimary,
-            secondary = palette.secondary,
-            onSecondary = Color.White,
+            secondary = buttonSecondary,
+            onSecondary = onButtonSecondary,
             secondaryContainer = palette.surfaceVariant,
             onSecondaryContainer = palette.textPrimary,
             background = palette.background,
@@ -91,7 +111,8 @@ fun RonniepadTheme(
 
     CompositionLocalProvider(
         LocalRonniepadPalette provides palette,
-        LocalRonniepadAppearance provides appearance
+        LocalRonniepadAppearance provides appearance,
+        LocalRonniepadBoyColors provides boyColorsMap
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

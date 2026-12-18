@@ -382,6 +382,8 @@ class RonniepadViewModel(
 
     fun equipCompanionOutfit(companionId: String, outfitId: String) {
         val ready = readyState() ?: return
+        val allowed = CustomizationCatalog.outfitsForCompanion(companionId).any { it.id == outfitId }
+        if (!allowed) return
         val prefix = "$companionId:"
         val next = ready.user.companionOutfits
             .filterNot { it.startsWith(prefix) }
@@ -445,18 +447,36 @@ class RonniepadViewModel(
 
     fun interactWithCompanion(companionId: String) {
         val ready = readyState() ?: return
-        val comp = CompanionsCatalog.byId(companionId)
         val prog = ready.companions[companionId] ?: CompanionProgressDoc(companionId = companionId)
         val nextPoints = prog.affinityPoints + 5L
         val nextLevel = computeAffinityLevel(nextPoints)
-        val activePool = CompanionsCatalog.activeDialoguesFor(companionId, nextLevel)
-        val chosen = activePool.random()
         viewModelScope.launch {
             repository.saveCompanionProgress(
                 currentUserId,
                 prog.copy(affinityPoints = nextPoints, affinityLevel = nextLevel)
             )
-            _toastMessage.value = "${comp.name} [${chosen.rank.label}]: \"${chosen.text}\" (+5 ♡)"
+        }
+    }
+
+    fun addCompanionAffinity(companionId: String, amount: Long, notify: Boolean = true) {
+        val ready = readyState() ?: return
+        val prog = ready.companions[companionId] ?: CompanionProgressDoc(companionId = companionId)
+        val nextPoints = prog.affinityPoints + amount.coerceAtLeast(1L)
+        val nextLevel = computeAffinityLevel(nextPoints)
+        val leveledUp = nextLevel > prog.affinityLevel
+        val comp = CompanionsCatalog.byId(companionId)
+        viewModelScope.launch {
+            repository.saveCompanionProgress(
+                currentUserId,
+                prog.copy(affinityPoints = nextPoints, affinityLevel = nextLevel)
+            )
+            if (notify) {
+                if (leveledUp) {
+                    showToast("¡Subiste a Nivel $nextLevel de Afinidad con ${comp.name}! ♡")
+                } else {
+                    showToast("+$amount de Afinidad con ${comp.name} ♡")
+                }
+            }
         }
     }
 
@@ -475,7 +495,6 @@ class RonniepadViewModel(
                 currentUserId,
                 prog.copy(affinityPoints = nextPoints, affinityLevel = nextLevel)
             )
-            _toastMessage.value = "${comp.name}: \"${comp.giftReactionLine}\" (+$gained ♡)"
         }
     }
 
@@ -647,6 +666,111 @@ class RonniepadViewModel(
         } else {
             // Switch selection to tapped item
             _selectedBoardCellId.value = targetCell.id
+        }
+    }
+
+    fun onBoardItemDragged(sourceRow: Int, sourceCol: Int, targetRow: Int, targetCol: Int) {
+        val ready = readyState() ?: return
+        val clampedTargetRow = targetRow.coerceIn(0, BOARD_ROWS - 1)
+        val clampedTargetCol = targetCol.coerceIn(0, BOARD_COLS - 1)
+        if (clampedTargetRow == sourceRow && clampedTargetCol == sourceCol) return
+
+        val sourceId = "r${sourceRow}_c${sourceCol}"
+        val targetId = "r${clampedTargetRow}_c${clampedTargetCol}"
+        val cellsById = ready.boardCells.associateBy { it.id }
+        val sourceCell = cellsById[sourceId] ?: return
+        val targetCell = cellsById[targetId]
+        _selectedBoardCellId.value = null
+
+        // 1. Empty destination -> move there directly
+        if (targetCell == null) {
+            val moved = sourceCell.copy(
+                id = targetId,
+                row = clampedTargetRow.toLong(),
+                col = clampedTargetCol.toLong(),
+                storageSlot = false
+            )
+            viewModelScope.launch {
+                repository.commitBoardBatch(
+                    userId = currentUserId,
+                    writes = listOf(moved),
+                    deletes = listOf(sourceCell.id)
+                )
+            }
+            return
+        }
+
+        // 2. Same chain & same tier & below maxTier -> MERGE!
+        val maxTier = MergeCatalog.maxTier(sourceCell.chainId)
+        if (sourceCell.chainId == targetCell.chainId &&
+            sourceCell.tier == targetCell.tier &&
+            sourceCell.tier < maxTier
+        ) {
+            val nextTier = sourceCell.tier + 1L
+            val merged = targetCell.copy(tier = nextTier)
+            val xpGain = nextTier * 10L
+            val (newLvl, remXp) = applyXp(ready.user.playerLevel, ready.user.playerXp + xpGain)
+            val newMaxEnergy = maxEnergyForLevel(newLvl)
+            val tierName = MergeCatalog.tierDef(sourceCell.chainId, nextTier.toInt())?.name ?: "Objeto"
+            viewModelScope.launch {
+                repository.commitBoardBatch(
+                    userId = currentUserId,
+                    writes = listOf(merged),
+                    deletes = listOf(sourceCell.id),
+                    userUpdates = mapOf(
+                        "playerLevel" to newLvl,
+                        "playerXp" to remXp,
+                        "maxEnergy" to newMaxEnergy
+                    )
+                )
+                _toastMessage.value = if (newLvl > ready.user.playerLevel) {
+                    val newStorage = storageCapacityForLevel(newLvl)
+                    "¡Fusión: $tierName y Nivel $newLvl! Almacén: $newStorage espacios y Energía máx: $newMaxEnergy ⚡♡"
+                } else {
+                    "¡Fusión! Descubriste: $tierName ✨"
+                }
+            }
+            return
+        }
+
+        // 3. Mismatch -> place on nearest free cell to drop position (or snap back to origin if origin is closest/only free)
+        val occupied = ready.boardCells
+            .filter { !it.storageSlot && it.id != sourceCell.id }
+            .map { it.row.toInt() to it.col.toInt() }
+            .toSet()
+
+        var bestPos = sourceRow to sourceCol
+        var bestDistSq = (sourceRow - clampedTargetRow) * (sourceRow - clampedTargetRow) +
+            (sourceCol - clampedTargetCol) * (sourceCol - clampedTargetCol)
+
+        for (r in 0 until BOARD_ROWS) {
+            for (c in 0 until BOARD_COLS) {
+                if ((r to c) !in occupied) {
+                    val distSq = (r - clampedTargetRow) * (r - clampedTargetRow) +
+                        (c - clampedTargetCol) * (c - clampedTargetCol)
+                    if (distSq < bestDistSq) {
+                        bestDistSq = distSq
+                        bestPos = r to c
+                    }
+                }
+            }
+        }
+
+        if (bestPos != (sourceRow to sourceCol)) {
+            val (freeR, freeC) = bestPos
+            val moved = sourceCell.copy(
+                id = "r${freeR}_c${freeC}",
+                row = freeR.toLong(),
+                col = freeC.toLong(),
+                storageSlot = false
+            )
+            viewModelScope.launch {
+                repository.commitBoardBatch(
+                    userId = currentUserId,
+                    writes = listOf(moved),
+                    deletes = listOf(sourceCell.id)
+                )
+            }
         }
     }
 
@@ -826,7 +950,7 @@ class RonniepadViewModel(
                 rejectedOrderId = order.id,
                 replacementOrder = replacement
             ).onSuccess {
-                _toastMessage.value = "Ronnie: \"Lo siento, ahora no puedo\". Nuevo pedido en 15:00 ⏳"
+                _toastMessage.value = "Pedido pospuesto. Nuevo pedido disponible en 15:00 ⏳"
             }
         }
     }
@@ -838,7 +962,11 @@ class RonniepadViewModel(
         val comp = CompanionsCatalog.byId(companionId)
         val prog = ready.companions[companionId] ?: CompanionProgressDoc(companionId = companionId)
         if (episode.id in prog.unlockedBranches) return
-        val cost = episode.unlockSpecialCoins.toLong()
+        if (prog.affinityLevel < episode.requiredAffinityLevel) {
+            _toastMessage.value = "Necesitas Afinidad Nv.${episode.requiredAffinityLevel} con ${comp.name} para desbloquear este capítulo ♡"
+            return
+        }
+        val cost = episode.unlockSpecialCoins.toLong().coerceAtLeast(0L)
         if (prog.specialCoins < cost) {
             _toastMessage.value = "Necesitas $cost ${comp.currencyEmoji} ${comp.currencyName}. Completa pedidos de ${comp.name} en Merge ♡"
             return
@@ -971,6 +1099,37 @@ class RonniepadViewModel(
         }
     }
 
+    private fun sanitizeUsername(raw: String): String {
+        val cleaned = raw.trim()
+            .removePrefix("@")
+            .replace(" ", "_")
+            .replace(Regex("[^A-Za-z0-9_.]"), "")
+            .take(30)
+        return cleaned.ifEmpty { "ronniepad" }
+    }
+
+    fun updateUsername(newUsername: String) {
+        val safeUsername = sanitizeUsername(newUsername)
+        viewModelScope.launch {
+            repository.updateUserFields(
+                currentUserId,
+                mapOf("username" to safeUsername)
+            )
+            _toastMessage.value = "Usuario de Myworld actualizado a @$safeUsername ♡"
+        }
+    }
+
+    fun updateDisplayName(newDisplayName: String) {
+        val safeName = newDisplayName.trim().ifEmpty { "Ronnie" }.take(40)
+        viewModelScope.launch {
+            repository.updateUserFields(
+                currentUserId,
+                mapOf("displayName" to safeName)
+            )
+            _toastMessage.value = "Nombre del personaje actualizado a $safeName ♡"
+        }
+    }
+
     fun updateProfile(
         displayName: String,
         username: String,
@@ -988,12 +1147,13 @@ class RonniepadViewModel(
         favoriteCharacterId: String,
         equippedTitle: String
     ) {
+        val safeUsername = sanitizeUsername(username)
         viewModelScope.launch {
             repository.updateUserFields(
                 currentUserId,
                 mapOf(
                     "displayName" to displayName.trim().ifEmpty { "Ronnie" }.take(40),
-                    "username" to username.trim().ifEmpty { "ronniepad" }.take(30),
+                    "username" to safeUsername,
                     "blogSubtitle" to blogSubtitle.trim().take(80),
                     "bioStatus" to bioStatus.trim().take(120),
                     "pronouns" to pronouns.trim().take(30),
@@ -1250,9 +1410,10 @@ class RonniepadViewModel(
         }
     }
 
-    fun addNote(title: String, content: String) {
+    fun addNote(title: String, content: String, onCreated: (String) -> Unit = {}) {
         viewModelScope.launch {
             repository.addNote(currentUserId, title, content)
+                .onSuccess { noteId -> onCreated(noteId) }
                 .onFailure { _toastMessage.value = it.localizedMessage }
         }
     }

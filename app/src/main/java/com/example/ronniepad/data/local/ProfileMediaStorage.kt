@@ -21,7 +21,12 @@ object ProfileMediaStorage {
             val dest = File(dir, fileName)
             context.contentResolver.openInputStream(uri)?.use { input ->
                 val raw = BitmapFactory.decodeStream(input) ?: return null
-                val maxDim = if (prefix == "banner") 1080 else 512
+                val maxDim = when (prefix) {
+                    "app_bg" -> 1440
+                    "banner" -> 1080
+                    "journal" -> 960
+                    else -> 512
+                }
                 val scaled = scaleBitmapIfNeeded(raw, maxDim)
                 FileOutputStream(dest).use { out ->
                     scaled.compress(Bitmap.CompressFormat.JPEG, 88, out)

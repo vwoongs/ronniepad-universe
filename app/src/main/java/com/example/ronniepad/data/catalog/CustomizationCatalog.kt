@@ -129,15 +129,32 @@ object CustomizationCatalog {
         )
     )
 
-    // Vestuario editable para los compañeros (Placeholder listo para tus sprites)
+    // Vestuario editable individual por cada chico (prendas exclusivas de cada personaje)
     val companionOutfits: List<CompanionOutfitDef> = listOf(
-        CompanionOutfitDef("comp_hoodie", "Hoodie Nocturno", "Urbano Cozy", 0xFF4C3B69, 0xFFA78BFA, "🎧"),
-        CompanionOutfitDef("comp_cardigan", "Cárdigan Tibio", "Suave Pastel", 0xFFD6B48F, 0xFFFFEDD5, "🧸"),
-        CompanionOutfitDef("comp_coat", "Abrigo Elegante", "Clásico Sereno", 0xFF3F6B58, 0xFF86EFAC, "🍵"),
-        CompanionOutfitDef("comp_knit", "Suéter Suave", "Minimal Plata", 0xFF64748B, 0xFFE2E8F0, "🌙"),
-        CompanionOutfitDef("comp_royal", "Chaqueta Príncipe", "Elegante Azul", 0xFF3B5B8C, 0xFF93C5FD, "👑"),
-        CompanionOutfitDef("comp_casual", "Camisa Relajada", "Cálido Hogar", 0xFFB85050, 0xFFFCA5A5, "📖"),
-        CompanionOutfitDef("comp_pajama", "Pijama Estrellado", "Noche de Casa", 0xFF6D597A, 0xFFF9A8D4, "✨")
+        // Jasper
+        CompanionOutfitDef("jasper_hoodie", "jasper", "Hoodie Nocturno", "Urbano Geek", 0xFF4C3B69, 0xFFA78BFA, "🎧"),
+        CompanionOutfitDef("jasper_retro", "jasper", "Chaqueta Arcade", "Gamer Retro", 0xFF312E81, 0xFFC084FC, "🕹️"),
+        CompanionOutfitDef("jasper_date", "jasper", "Suéter Morado", "Cita de Noche", 0xFF6B21A8, 0xFFE9D5FF, "💜"),
+        // Johannes
+        CompanionOutfitDef("johannes_cardigan", "johannes", "Cárdigan Tibio", "Suave Beige", 0xFFD6B48F, 0xFFFFEDD5, "🧸"),
+        CompanionOutfitDef("johannes_tea", "johannes", "Suéter Dulce", "Tarde de Té", 0xFFB88663, 0xFFFDE68A, "🎀"),
+        CompanionOutfitDef("johannes_cozy", "johannes", "Abrigo Pastel", "Devoto Cozy", 0xFF8C6B53, 0xFFFBCFE8, "🥐"),
+        // June
+        CompanionOutfitDef("june_coat", "june", "Abrigo Elegante", "Clásico Sereno", 0xFF3F6B58, 0xFF86EFAC, "🍵"),
+        CompanionOutfitDef("june_lounge", "june", "Camisa Lino", "Calma Verde", 0xFF2D5A47, 0xFFA7F3D0, "🌿"),
+        CompanionOutfitDef("june_night", "june", "Trench Esmeralda", "Paseo Nocturno", 0xFF1E4637, 0xFF6EE7B7, "📖"),
+        // Jiwan
+        CompanionOutfitDef("jiwan_knit", "jiwan", "Suéter Suave", "Minimal Plata", 0xFF64748B, 0xFFE2E8F0, "🌙"),
+        CompanionOutfitDef("jiwan_moon", "jiwan", "Cárdigan Lunar", "Brillo Plata", 0xFF475569, 0xFFCBD5E1, "✨"),
+        CompanionOutfitDef("jiwan_atelier", "jiwan", "Bufanda Estelar", "Otoño Suave", 0xFF334155, 0xFF94A3B8, "🤍"),
+        // Dante
+        CompanionOutfitDef("dante_royal", "dante", "Chaqueta Príncipe", "Elegante Azul", 0xFF3B5B8C, 0xFF93C5FD, "👑"),
+        CompanionOutfitDef("dante_gala", "dante", "Traje Zafiro", "Gala Real", 0xFF1E3A8A, 0xFFBFDBFE, "💠"),
+        CompanionOutfitDef("dante_street", "dante", "Bomber Azul", "Urbano Audaz", 0xFF2563EB, 0xFFE0F2FE, "⚡"),
+        // J.T.
+        CompanionOutfitDef("jt_casual", "jt", "Camisa Relajada", "Cálido Hogar", 0xFFB85050, 0xFFFCA5A5, "✒️"),
+        CompanionOutfitDef("jt_cafe", "jt", "Chaleco Escritor", "Cafetería Tibia", 0xFF991B1B, 0xFFFECACA, "☕"),
+        CompanionOutfitDef("jt_autumn", "jt", "Jersey Carmesí", "Tarde de Lluvia", 0xFFDC2626, 0xFFFEE2E2, "🍂")
     )
 
     // Muebles de posición fija en la habitación (Furniture)
@@ -186,23 +203,20 @@ object CustomizationCatalog {
         profileBannerPresets.firstOrNull { it.id == id } ?: profileBannerPresets.first()
     fun garmentById(id: String): GarmentItem? = garments.firstOrNull { it.id == id }
     fun outfitById(id: String): OutfitBundle? = outfits.firstOrNull { it.id == id }
+    fun outfitsForCompanion(companionId: String): List<CompanionOutfitDef> =
+        companionOutfits.filter { it.companionId == companionId }
+
     fun companionOutfitById(id: String): CompanionOutfitDef =
         companionOutfits.firstOrNull { it.id == id } ?: companionOutfits.first()
     fun furnitureById(id: String): FurnitureItem? = furniture.firstOrNull { it.id == id }
     fun stickerById(id: String): RoomStickerDef? = stickers.firstOrNull { it.id == id }
 
     fun companionOutfitFor(companionId: String, entries: List<String>): CompanionOutfitDef {
+        val allowed = outfitsForCompanion(companionId)
         val prefix = "$companionId:"
-        val outfitId = entries.firstOrNull { it.startsWith(prefix) }?.removePrefix(prefix)
-            ?: when (companionId) {
-                "johannes" -> "comp_cardigan"
-                "june" -> "comp_coat"
-                "jiwan" -> "comp_knit"
-                "dante" -> "comp_royal"
-                "jt" -> "comp_casual"
-                else -> "comp_hoodie"
-            }
-        return companionOutfitById(outfitId)
+        val rawOutfitId = entries.firstOrNull { it.startsWith(prefix) }?.removePrefix(prefix)
+        val matched = rawOutfitId?.let { id -> allowed.firstOrNull { it.id == id } }
+        return matched ?: allowed.firstOrNull() ?: companionOutfitById("")
     }
 
     fun parsePlacedStickers(entries: List<String>): List<PlacedSticker> =
