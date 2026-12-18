@@ -55,6 +55,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -100,6 +101,8 @@ fun CycleTrackerSubScreen(
     val appContext = context.applicationContext
     val state by cycleStore.state.collectAsStateWithLifecycle()
     val calendarStore = remember(appContext) { CalendarRemindersStore(appContext) }
+    val calSyncRev by com.example.ronniepad.data.firebase.RonniepadCloudSyncSignals.calendarRevision.collectAsStateWithLifecycle()
+    LaunchedEffect(calSyncRev) { if (calSyncRev > 0L) calendarStore.reloadFromDisk() }
     val cycleRose = Color(0xFFE56B8D)
 
     var hasNotifPerm by remember { mutableStateOf(ReminderNotificationHelper.hasNotificationPermission(context)) }

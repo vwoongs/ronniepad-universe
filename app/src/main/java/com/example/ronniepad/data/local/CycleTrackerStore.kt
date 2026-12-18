@@ -299,6 +299,10 @@ class CycleTrackerStore(context: Context) {
         )
     }
 
+    fun reloadFromDisk() {
+        _state.value = read()
+    }
+
     fun setModuleEnabled(enabled: Boolean) {
         val next = _state.value.copy(isModuleEnabled = enabled)
         _state.value = next

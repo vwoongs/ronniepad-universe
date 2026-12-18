@@ -92,6 +92,10 @@ class JournalExtrasStore(context: Context) {
         }
     }
 
+    fun reloadFromDisk() {
+        _extrasByNoteId.value = readAll()
+    }
+
     fun saveExtras(noteId: String, extras: JournalEntryExtras) {
         if (noteId.isBlank()) return
         val next = _extrasByNoteId.value.toMutableMap()

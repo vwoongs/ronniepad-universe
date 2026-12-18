@@ -58,7 +58,7 @@ object CompanionsCatalog {
             roleSummary = "Primo de Jasper. Otaku, afectuoso y de devoción profunda y dulce.",
             signatureColor = JohannesBeige,
             portraitRes = R.drawable.img_char_johannes,
-            bannerRes = null,
+            bannerRes = R.drawable.img_banner_johannes_1797617933329,
             vnPortraitRes = R.drawable.img_char_johannes,
             happyRes = R.drawable.img_char_johannes,
             studyRes = null,
@@ -94,7 +94,7 @@ object CompanionsCatalog {
             roleSummary = "Elegante, tranquilo y protector. Siempre atento a tu bienestar.",
             signatureColor = JuneGreen,
             portraitRes = R.drawable.img_char_june,
-            bannerRes = null,
+            bannerRes = R.drawable.img_banner_june_1797617933891,
             vnPortraitRes = R.drawable.img_char_june,
             happyRes = R.drawable.img_char_june,
             studyRes = null,
@@ -130,7 +130,7 @@ object CompanionsCatalog {
             roleSummary = "Misterioso, reservado, delicado y profundamente afectuoso.",
             signatureColor = JiwanSilver,
             portraitRes = R.drawable.img_char_jiwan,
-            bannerRes = null,
+            bannerRes = R.drawable.img_banner_jiwan_1797617935425,
             vnPortraitRes = R.drawable.img_char_jiwan,
             happyRes = R.drawable.img_char_jiwan,
             studyRes = null,
@@ -166,7 +166,7 @@ object CompanionsCatalog {
             roleSummary = "Magnético, orgulloso y provocador. Disfruta que Ronnie lo desafíe.",
             signatureColor = DanteBlue,
             portraitRes = R.drawable.img_char_dante,
-            bannerRes = null,
+            bannerRes = R.drawable.img_banner_dante_1797617935594,
             vnPortraitRes = R.drawable.img_char_dante,
             happyRes = R.drawable.img_char_dante,
             studyRes = null,
@@ -202,7 +202,7 @@ object CompanionsCatalog {
             roleSummary = "Escritor relajado, cálido y hogareño. Un verdadero refugio emocional.",
             signatureColor = JtRed,
             portraitRes = R.drawable.img_char_jt,
-            bannerRes = null,
+            bannerRes = R.drawable.img_banner_jt_1797617935255,
             vnPortraitRes = R.drawable.img_char_jt,
             happyRes = R.drawable.img_char_jt,
             studyRes = null,
@@ -239,6 +239,7 @@ object CompanionsCatalog {
             name = "Mika",
             role = "NPC • Repostería Cozy",
             avatarRes = R.drawable.img_npc_mika,
+            bannerRes = R.drawable.img_gift_box,
             signatureColorHex = com.example.ronniepad.ui.theme.CharacterMasterColors.npcBaseColorHex("mika")
         ),
         NpcInfo(
@@ -246,6 +247,7 @@ object CompanionsCatalog {
             name = "Elliot",
             role = "NPC • Librería del Barrio",
             avatarRes = R.drawable.img_npc_elliot,
+            bannerRes = R.drawable.img_pomodoro_desk,
             signatureColorHex = com.example.ronniepad.ui.theme.CharacterMasterColors.npcBaseColorHex("elliot")
         ),
         NpcInfo(
@@ -253,6 +255,7 @@ object CompanionsCatalog {
             name = "Clara",
             role = "NPC • Floristería Pastel",
             avatarRes = R.drawable.img_expr_happy, // Reemplaza luego con R.drawable.tu_npc_clara si deseas
+            bannerRes = R.drawable.img_my_room_scene,
             signatureColorHex = com.example.ronniepad.ui.theme.CharacterMasterColors.npcBaseColorHex("clara")
         )
     ) + ExtraNpcsCatalog.extraNpcs

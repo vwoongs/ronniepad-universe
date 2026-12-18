@@ -530,15 +530,42 @@ fun BoyTagMiniProfileDialog(
                         Icon(Icons.Filled.Close, contentDescription = "Cerrar", tint = palette.textSecondary)
                     }
                 }
-                Image(
-                    painter = painterResource(id = companion.portraitRes),
-                    contentDescription = companion.name,
+                Box(
                     modifier = Modifier
-                        .size(104.dp)
-                        .clip(CircleShape)
-                        .border(3.dp, companion.effectiveColor(), CircleShape),
-                    contentScale = ContentScale.Crop
-                )
+                        .fillMaxWidth()
+                        .height(142.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = companion.bannerRes ?: R.drawable.img_jasper_banner),
+                        contentDescription = "Banner de ${companion.name}",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(102.dp)
+                            .align(Alignment.TopCenter)
+                            .clip(RoundedCornerShape(16.dp)),
+                        contentScale = ContentScale.Crop
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = palette.surface,
+                        shadowElevation = 3.dp,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .size(92.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Image(
+                                painter = painterResource(id = companion.portraitRes),
+                                contentDescription = companion.name,
+                                modifier = Modifier
+                                    .size(84.dp)
+                                    .clip(CircleShape)
+                                    .border(3.dp, companion.effectiveColor(), CircleShape),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
+                    }
+                }
                 Text(
                     text = companion.archetype,
                     style = MaterialTheme.typography.labelLarge,

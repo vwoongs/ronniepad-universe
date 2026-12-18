@@ -15,6 +15,13 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isCreatorAdmin() {
+      return isSignedIn() &&
+        ('email' in request.auth.token) &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() == 'semprunveronica77@gmail.com';
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -33,6 +40,14 @@ service cloud.firestore {
 
     function isShortStr(val, minLen, maxLen) {
       return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isNum(val) {
+      return val is int || val is float;
+    }
+
+    function isValidTimestamp(val) {
+      return val is timestamp && val <= request.time;
     }
 
     function isValidUserKeys(data) {
@@ -127,8 +142,8 @@ service cloud.firestore {
         data.largeTextEnabled is bool && data.highContrastEnabled is bool &&
         data.themeShadeMode in ['light', 'medium', 'dark'] &&
         data.themeAccentId is string &&
-        data.createdAt is timestamp && data.createdAt <= request.time &&
-        data.updatedAt is timestamp && data.updatedAt <= request.time;
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
     }
 
     function isValidUserState(data) {
@@ -149,7 +164,7 @@ service cloud.firestore {
       ) &&
       data.chainId is string && data.chainId.size() >= 1 && data.chainId.size() <= 50 &&
       data.tier is int && data.tier >= 1 && data.tier <= 10 &&
-      data.updatedAt is timestamp && data.updatedAt <= request.time;
+      isValidTimestamp(data.updatedAt);
     }
 
     function isValidCompanionProgress(data) {
@@ -167,7 +182,7 @@ service cloud.firestore {
       isBoundedList(data.savedChoices, 200) &&
       data.trueRouteCompleted is bool &&
       data.specialCoins is int && data.specialCoins >= 0 && data.specialCoins <= 10000000 &&
-      data.updatedAt is timestamp && data.updatedAt <= request.time;
+      isValidTimestamp(data.updatedAt);
     }
 
     function isValidLoveOrder(data) {
@@ -192,8 +207,8 @@ service cloud.firestore {
       data.completed is bool &&
       data.templateId is string && data.templateId.size() <= 60 &&
       data.cooldownUntilEpochMs is int && data.cooldownUntilEpochMs >= 0 &&
-      data.createdAt is timestamp && data.createdAt <= request.time &&
-      data.updatedAt is timestamp && data.updatedAt <= request.time;
+      isValidTimestamp(data.createdAt) &&
+      isValidTimestamp(data.updatedAt);
     }
 
     function isValidPlayerNote(data) {
@@ -202,8 +217,8 @@ service cloud.firestore {
       data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
       data.content is string && data.content.size() <= 2000 &&
       data.pinned is bool &&
-      data.createdAt is timestamp && data.createdAt <= request.time &&
-      data.updatedAt is timestamp && data.updatedAt <= request.time;
+      isValidTimestamp(data.createdAt) &&
+      isValidTimestamp(data.updatedAt);
     }
 
     function isValidTransaction(data) {
@@ -214,7 +229,197 @@ service cloud.firestore {
       data.gemsGranted is int && data.gemsGranted >= 0 && data.gemsGranted <= 100000 &&
       data.coinsGranted is int && data.coinsGranted >= 0 && data.coinsGranted <= 1000000 &&
       data.energyGranted is int && data.energyGranted >= 0 && data.energyGranted <= 1000 &&
-      data.createdAt is timestamp && data.createdAt <= request.time;
+      isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAppearanceModule(data) {
+      return data.keys().hasOnly([
+        'settingsAdvancedMode', 'backgroundStyleType', 'backgroundGradientType',
+        'backgroundGradientStartArgb', 'backgroundGradientEndArgb', 'backgroundImageFileName',
+        'buttonStyleType', 'buttonGradientType', 'useCustomButtonColors',
+        'customButtonPrimaryArgb', 'customButtonSecondaryArgb', 'patternId', 'patternScale',
+        'useCustomAccent', 'customAccentArgb', 'useCustomBackground', 'customBackgroundArgb',
+        'textColorMode', 'customTextArgb', 'fontFamilyId', 'boldTextEnabled',
+        'relaxedReadingEnabled', 'hapticFeedbackEnabled', 'vnReaderThemeMode',
+        'vnTextAlign', 'vnTextSizeSp', 'roomName', 'ordersChatThemeId',
+        'ordersChatBgType', 'ordersChatBgColorArgb', 'ordersChatBgDoodle',
+        'ordersChatBgImageFileName', 'boyCustomColorsJson', 'updatedAt'
+      ]) &&
+      data.settingsAdvancedMode is bool &&
+      data.backgroundStyleType in ['solid', 'gradient', 'image'] &&
+      data.backgroundGradientType in ['vertical', 'horizontal', 'diagonal', 'radial'] &&
+      data.backgroundGradientStartArgb is int &&
+      data.backgroundGradientEndArgb is int &&
+      isShortStr(data.backgroundImageFileName, 0, 120) &&
+      data.buttonStyleType in ['solid', 'gradient'] &&
+      data.buttonGradientType in ['vertical', 'horizontal', 'diagonal'] &&
+      data.useCustomButtonColors is bool &&
+      data.customButtonPrimaryArgb is int &&
+      data.customButtonSecondaryArgb is int &&
+      isShortStr(data.patternId, 1, 30) &&
+      isNum(data.patternScale) && data.patternScale >= 0.5 && data.patternScale <= 4.0 &&
+      data.useCustomAccent is bool &&
+      data.customAccentArgb is int &&
+      data.useCustomBackground is bool &&
+      data.customBackgroundArgb is int &&
+      isShortStr(data.textColorMode, 1, 30) &&
+      data.customTextArgb is int &&
+      data.fontFamilyId in ['sans_serif', 'serif', 'rounded', 'monospace'] &&
+      data.boldTextEnabled is bool &&
+      data.relaxedReadingEnabled is bool &&
+      data.hapticFeedbackEnabled is bool &&
+      data.vnReaderThemeMode in ['light', 'beige', 'theme', 'dark'] &&
+      data.vnTextAlign in ['justify', 'right', 'left', 'center'] &&
+      data.vnTextSizeSp is int && data.vnTextSizeSp >= 12 && data.vnTextSizeSp <= 28 &&
+      isShortStr(data.roomName, 1, 40) &&
+      data.ordersChatThemeId in ['android', 'ios', 'retro', 'whatsapp', 'cozy'] &&
+      data.ordersChatBgType in ['default', 'doodle', 'color', 'image'] &&
+      data.ordersChatBgColorArgb is int &&
+      data.ordersChatBgDoodle is bool &&
+      isShortStr(data.ordersChatBgImageFileName, 0, 120) &&
+      isShortStr(data.boyCustomColorsJson, 0, 4000) &&
+      isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCycleTrackerModule(data) {
+      return data.keys().hasOnly([
+        'isModuleEnabled', 'isMedicalModuleEnabled', 'notificationsEnabled',
+        'homeDialoguesEnabled', 'cycleLengthDays', 'periodDurationDays',
+        'cycleStartsJson', 'checkInsJson', 'remindersJson', 'medicalAppointmentsJson',
+        'updatedAt'
+      ]) &&
+      data.isModuleEnabled is bool &&
+      data.isMedicalModuleEnabled is bool &&
+      data.notificationsEnabled is bool &&
+      data.homeDialoguesEnabled is bool &&
+      data.cycleLengthDays is int && data.cycleLengthDays >= 18 && data.cycleLengthDays <= 45 &&
+      data.periodDurationDays is int && data.periodDurationDays >= 1 && data.periodDurationDays <= 12 &&
+      isShortStr(data.cycleStartsJson, 0, 50000) &&
+      isShortStr(data.checkInsJson, 0, 100000) &&
+      isShortStr(data.remindersJson, 0, 50000) &&
+      isShortStr(data.medicalAppointmentsJson, 0, 60000) &&
+      isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCalendarModule(data) {
+      return data.keys().hasOnly([
+        'googleCalendarLinked', 'googleAccountLabel',
+        'customEventsJson', 'remindersJson', 'updatedAt'
+      ]) &&
+      data.googleCalendarLinked is bool &&
+      isShortStr(data.googleAccountLabel, 0, 120) &&
+      isShortStr(data.customEventsJson, 0, 80000) &&
+      isShortStr(data.remindersJson, 0, 80000) &&
+      isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAffinityLimitsModule(data) {
+      return data.keys().hasOnly(['limitsJson', 'updatedAt']) &&
+      isShortStr(data.limitsJson, 0, 16000) &&
+      isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMyworldMetaModule(data) {
+      return data.keys().hasOnly([
+        'customAvatarsJson', 'hiddenGalleryJson', 'boyStatusesJson', 'updatedAt'
+      ]) &&
+      isShortStr(data.customAvatarsJson, 0, 12000) &&
+      isShortStr(data.hiddenGalleryJson, 0, 16000) &&
+      isShortStr(data.boyStatusesJson, 0, 16000) &&
+      isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCreatorMetaModule(data) {
+      return data.keys().hasOnly(['hiddenEpisodeIds', 'updatedAt']) &&
+      isBoundedList(data.hiddenEpisodeIds, 200) &&
+      isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidJournalExtras(data) {
+      return data.keys().hasOnly([
+        'subtitle', 'stickerIds', 'imageFileName', 'themeId',
+        'customBgType', 'customBgColorArgb', 'customBgImageFileName',
+        'customTextColorArgb', 'customTitleColorArgb', 'updatedAt'
+      ]) &&
+      isShortStr(data.subtitle, 0, 120) &&
+      isBoundedList(data.stickerIds, 10) &&
+      isShortStr(data.imageFileName, 0, 160) &&
+      isShortStr(data.themeId, 1, 40) &&
+      data.customBgType in ['theme', 'color', 'image'] &&
+      data.customBgColorArgb is int &&
+      isShortStr(data.customBgImageFileName, 0, 160) &&
+      data.customTextColorArgb is int &&
+      data.customTitleColorArgb is int &&
+      isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidProfilePost(data) {
+      return data.keys().hasOnly([
+        'body', 'tag', 'imageFileName', 'imageFileNames',
+        'createdAtEpochMs', 'liked', 'likesCount', 'reposted',
+        'repostsCount', 'bookmarked', 'isPinned', 'updatedAt'
+      ]) &&
+      isShortStr(data.body, 0, 320) &&
+      isShortStr(data.tag, 0, 32) &&
+      isShortStr(data.imageFileName, 0, 160) &&
+      isBoundedList(data.imageFileNames, 4) &&
+      data.createdAtEpochMs is int && data.createdAtEpochMs >= 0 &&
+      data.liked is bool &&
+      data.likesCount is int && data.likesCount >= 0 && data.likesCount <= 1000000 &&
+      data.reposted is bool &&
+      data.repostsCount is int && data.repostsCount >= 0 && data.repostsCount <= 1000000 &&
+      data.bookmarked is bool &&
+      data.isPinned is bool &&
+      isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMyworldPost(data) {
+      return data.keys().hasOnly([
+        'authorId', 'authorType', 'body', 'imageFileNames', 'tag',
+        'createdAtEpochMs', 'likedByRonnie', 'likesCount',
+        'bookmarkedByRonnie', 'isPinned', 'replyToTweetId',
+        'replyOptions', 'replyAffinities', 'hasReplied',
+        'likedByBoyIds', 'isPrivate', 'visibleBoyIds',
+        'scriptedRepliesJson', 'repliedAtEpochMs', 'updatedAt'
+      ]) &&
+      isShortStr(data.authorId, 1, 60) &&
+      data.authorType in ['boy', 'npc', 'ronnie', 'news'] &&
+      isShortStr(data.body, 0, 600) &&
+      isBoundedList(data.imageFileNames, 4) &&
+      isShortStr(data.tag, 0, 40) &&
+      data.createdAtEpochMs is int && data.createdAtEpochMs >= 0 &&
+      data.likedByRonnie is bool &&
+      data.likesCount is int && data.likesCount >= 0 && data.likesCount <= 1000000 &&
+      data.bookmarkedByRonnie is bool &&
+      data.isPinned is bool &&
+      isShortStr(data.replyToTweetId, 0, 128) &&
+      isBoundedList(data.replyOptions, 6) &&
+      isBoundedList(data.replyAffinities, 6) &&
+      data.hasReplied is bool &&
+      isBoundedList(data.likedByBoyIds, 30) &&
+      data.isPrivate is bool &&
+      isBoundedList(data.visibleBoyIds, 30) &&
+      (!('scriptedRepliesJson' in data) || isShortStr(data.scriptedRepliesJson, 0, 24000)) &&
+      (!('repliedAtEpochMs' in data) || (data.repliedAtEpochMs is int && data.repliedAtEpochMs >= 0)) &&
+      isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCreatorStory(data) {
+      return data.keys().hasOnly([
+        'companionId', 'branchSlot', 'title', 'subtitle',
+        'isBranchB', 'unlockSpecialCoins', 'requiredAffinityLevel',
+        'isTrueRouteFinale', 'nodesJson', 'updatedAt'
+      ]) &&
+      isShortStr(data.companionId, 1, 40) &&
+      data.branchSlot in ['main', 'branch_a', 'branch_b', 'finale'] &&
+      isShortStr(data.title, 1, 120) &&
+      isShortStr(data.subtitle, 0, 200) &&
+      data.isBranchB is bool &&
+      data.unlockSpecialCoins is int && data.unlockSpecialCoins >= 0 && data.unlockSpecialCoins <= 100000 &&
+      data.requiredAffinityLevel is int && data.requiredAffinityLevel >= 1 && data.requiredAffinityLevel <= 100 &&
+      data.isTrueRouteFinale is bool &&
+      isShortStr(data.nodesJson, 2, 180000) &&
+      isValidTimestamp(data.updatedAt);
     }
 
     match /users/{userId} {
@@ -275,6 +480,130 @@ service cloud.firestore {
         allow create: if isOwner(userId) && isValidId(txId) && isValidTransaction(incoming());
         allow update, delete: if false;
       }
+
+      match /modules/{moduleId} {
+        allow list: if isOwner(userId);
+      }
+
+      match /modules/appearance {
+        allow get: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidAppearanceModule(incoming());
+        allow delete: if isOwner(userId);
+      }
+
+      match /modules/cycleTracker {
+        allow get: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidCycleTrackerModule(incoming());
+        allow delete: if isOwner(userId);
+      }
+
+      match /modules/calendar {
+        allow get: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidCalendarModule(incoming());
+        allow delete: if isOwner(userId);
+      }
+
+      match /modules/affinityLimits {
+        allow get: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidAffinityLimitsModule(incoming());
+        allow delete: if isOwner(userId);
+      }
+
+      match /modules/myworldMeta {
+        allow get: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidMyworldMetaModule(incoming());
+        allow delete: if isOwner(userId);
+      }
+
+      match /modules/creatorMeta {
+        allow get: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isCreatorAdmin() && isValidCreatorMetaModule(incoming());
+        allow delete: if isOwner(userId) && isCreatorAdmin();
+      }
+
+      match /journalExtras/{noteId} {
+        allow get: if isOwner(userId) && isValidId(noteId);
+        allow list: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidId(noteId) && isValidJournalExtras(incoming());
+        allow delete: if isOwner(userId) && isValidId(noteId);
+      }
+
+      match /profilePosts/{postId} {
+        allow get: if isOwner(userId) && isValidId(postId);
+        allow list: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidId(postId) && isValidProfilePost(incoming());
+        allow delete: if isOwner(userId) && isValidId(postId);
+      }
+
+      match /myworldPosts/{postId} {
+        allow get: if isOwner(userId) && isValidId(postId);
+        allow list: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidId(postId) && isValidMyworldPost(incoming());
+        allow delete: if isOwner(userId) && isValidId(postId);
+      }
+
+      match /creatorStories/{storyId} {
+        allow get: if isOwner(userId) && isValidId(storyId);
+        allow list: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isCreatorAdmin() && isValidId(storyId) && isValidCreatorStory(incoming());
+        allow delete: if isOwner(userId) && isCreatorAdmin() && isValidId(storyId);
+      }
+    }
+
+    function isValidGlobalMyworldPost(data) {
+      return data.keys().hasOnly([
+        'authorId', 'authorType', 'body', 'imageFileNames', 'tag',
+        'createdAtEpochMs', 'likesCount', 'isPinned',
+        'replyToTweetId', 'replyOptions', 'replyAffinities',
+        'scriptedRepliesJson', 'updatedAt'
+      ]) &&
+      isShortStr(data.authorId, 1, 60) &&
+      data.authorType in ['boy', 'npc', 'ronnie', 'news'] &&
+      isShortStr(data.body, 0, 1000) &&
+      isBoundedList(data.imageFileNames, 4) &&
+      isShortStr(data.tag, 0, 40) &&
+      data.createdAtEpochMs is int && data.createdAtEpochMs >= 0 &&
+      data.likesCount is int && data.likesCount >= 0 && data.likesCount <= 1000000 &&
+      data.isPinned is bool &&
+      (!('replyToTweetId' in data) || isShortStr(data.replyToTweetId, 0, 128)) &&
+      isBoundedList(data.replyOptions, 6) &&
+      isBoundedList(data.replyAffinities, 6) &&
+      (!('scriptedRepliesJson' in data) || isShortStr(data.scriptedRepliesJson, 0, 24000)) &&
+      isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCommunityConfig(data) {
+      return data.keys().hasOnly(['title', 'subtitle', 'linksJson', 'updatedAt']) &&
+      isShortStr(data.title, 1, 80) &&
+      isShortStr(data.subtitle, 0, 260) &&
+      isShortStr(data.linksJson, 2, 16000) &&
+      isValidTimestamp(data.updatedAt);
+    }
+
+    // Global non-personal game content catalog:
+    // Readable by all players (Android + Web + Guest); writable ONLY by the Creator Admin account.
+    match /globalStories/{storyId} {
+      allow get, list: if true;
+      allow create, update: if isCreatorAdmin() && isValidId(storyId) && isValidCreatorStory(incoming());
+      allow delete: if isCreatorAdmin() && isValidId(storyId);
+    }
+
+    match /globalContent/storiesMeta {
+      allow get: if true;
+      allow create, update: if isCreatorAdmin() && isValidCreatorMetaModule(incoming());
+      allow delete: if isCreatorAdmin();
+    }
+
+    match /globalMyworldPosts/{postId} {
+      allow get, list: if true;
+      allow create, update: if isCreatorAdmin() && isValidId(postId) && isValidGlobalMyworldPost(incoming());
+      allow delete: if isCreatorAdmin() && isValidId(postId);
+    }
+
+    match /globalConfig/community {
+      allow get: if true;
+      allow create, update: if isCreatorAdmin() && isValidCommunityConfig(incoming());
+      allow delete: if isCreatorAdmin();
     }
   }
 }

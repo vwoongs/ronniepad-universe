@@ -102,6 +102,13 @@ class RonniepadViewModel(
     private val _nowEpochMs = MutableStateFlow(System.currentTimeMillis())
     val nowEpochMs = _nowEpochMs.asStateFlow()
 
+    private val _simplifiedBoardOverflowAlert = MutableStateFlow<String?>(null)
+    val simplifiedBoardOverflowAlert = _simplifiedBoardOverflowAlert.asStateFlow()
+
+    fun dismissSimplifiedBoardAlert() {
+        _simplifiedBoardOverflowAlert.value = null
+    }
+
     val uiState: StateFlow<RonniepadUiState> = combine(
         repository.observeUserState(currentUserId),
         repository.observeBoardCells(currentUserId),
@@ -500,7 +507,7 @@ class RonniepadViewModel(
 
     // --- MERGE 7x9 BOARD & STORAGE ---
 
-    fun generateFrom(generatorId: String) {
+    fun generateFrom(generatorId: String, simplified: Boolean = false) {
         val ready = readyState() ?: return
         val mult = _multiplier.value
         val nowMs = System.currentTimeMillis()
@@ -509,18 +516,24 @@ class RonniepadViewModel(
             _toastMessage.value = "¡Sin energía suficiente! Mira un anuncio opcional o espera la recarga."
             return
         }
+        val activeRows = if (simplified) SIMPLIFIED_ROWS else BOARD_ROWS
+        val activeCols = if (simplified) SIMPLIFIED_COLS else BOARD_COLS
         val gen = MergeCatalog.generatorById(generatorId)
         val boardCells = ready.boardCells.filter { !it.storageSlot }
         val occupied = boardCells.map { it.row.toInt() to it.col.toInt() }.toSet()
         val freePositions = buildList {
-            for (r in 0 until BOARD_ROWS) {
-                for (c in 0 until BOARD_COLS) {
+            for (r in 0 until activeRows) {
+                for (c in 0 until activeCols) {
                     if ((r to c) !in occupied) add(r to c)
                 }
             }
         }
         if (freePositions.isEmpty()) {
-            _toastMessage.value = "El tablero está lleno. ¡Fusiona, guarda en almacén o vende objetos!"
+            _toastMessage.value = if (simplified) {
+                "El tablero simplificado está lleno. ¡Fusiona, guarda en almacén o vuelve al modo completo!"
+            } else {
+                "El tablero está lleno. ¡Fusiona, guarda en almacén o vende objetos!"
+            }
             return
         }
         val countToSpawn = mult.coerceAtMost(freePositions.size)
@@ -669,10 +682,18 @@ class RonniepadViewModel(
         }
     }
 
-    fun onBoardItemDragged(sourceRow: Int, sourceCol: Int, targetRow: Int, targetCol: Int) {
+    fun onBoardItemDragged(
+        sourceRow: Int,
+        sourceCol: Int,
+        targetRow: Int,
+        targetCol: Int,
+        simplified: Boolean = false
+    ) {
         val ready = readyState() ?: return
-        val clampedTargetRow = targetRow.coerceIn(0, BOARD_ROWS - 1)
-        val clampedTargetCol = targetCol.coerceIn(0, BOARD_COLS - 1)
+        val activeRows = if (simplified) SIMPLIFIED_ROWS else BOARD_ROWS
+        val activeCols = if (simplified) SIMPLIFIED_COLS else BOARD_COLS
+        val clampedTargetRow = targetRow.coerceIn(0, activeRows - 1)
+        val clampedTargetCol = targetCol.coerceIn(0, activeCols - 1)
         if (clampedTargetRow == sourceRow && clampedTargetCol == sourceCol) return
 
         val sourceId = "r${sourceRow}_c${sourceCol}"
@@ -743,8 +764,8 @@ class RonniepadViewModel(
         var bestDistSq = (sourceRow - clampedTargetRow) * (sourceRow - clampedTargetRow) +
             (sourceCol - clampedTargetCol) * (sourceCol - clampedTargetCol)
 
-        for (r in 0 until BOARD_ROWS) {
-            for (c in 0 until BOARD_COLS) {
+        for (r in 0 until activeRows) {
+            for (c in 0 until activeCols) {
                 if ((r to c) !in occupied) {
                     val distSq = (r - clampedTargetRow) * (r - clampedTargetRow) +
                         (c - clampedTargetCol) * (c - clampedTargetCol)
@@ -819,7 +840,65 @@ class RonniepadViewModel(
         }
     }
 
-    fun organizeBoard() {
+    fun toggleSimplifiedBoard(
+        currentlySimplified: Boolean,
+        onApplyMode: (Boolean) -> Unit
+    ) {
+        if (currentlySimplified) {
+            onApplyMode(false)
+            _toastMessage.value = "Volviste al tablero completo (7×9) ♡"
+            return
+        }
+        val ready = readyState() ?: return
+        val overflowItems = ready.boardCells
+            .filter { !it.storageSlot && (it.row >= SIMPLIFIED_ROWS || it.col >= SIMPLIFIED_COLS) }
+            .sortedWith(compareBy({ it.row }, { it.col }))
+
+        if (overflowItems.isEmpty()) {
+            onApplyMode(true)
+            _toastMessage.value = "Tablero simplificado (5×6) activado ✨"
+            return
+        }
+
+        val capacity = storageCapacityForLevel(ready.user.playerLevel)
+        val usedIndices = ready.boardCells
+            .filter { it.storageSlot }
+            .map { storageSlotIndex(it) }
+            .toSet()
+        val freeSlots = (0 until capacity).filter { it !in usedIndices }
+
+        if (freeSlots.size < overflowItems.size) {
+            val missing = overflowItems.size - freeSlots.size
+            _simplifiedBoardOverflowAlert.value =
+                "No es posible pasar al modo de tablero simplificado porque tienes ${overflowItems.size} " +
+                    "objeto(s) en los espacios que se quitarían y solo ${freeSlots.size} espacio(s) libre(s) en el Almacén.\n\n" +
+                    "Por favor limpia, fusiona o vende al menos $missing espacio(s) del tablero primero ♡"
+            return
+        }
+
+        val writes = overflowItems.mapIndexed { idx, cell ->
+            val slot = freeSlots[idx]
+            cell.copy(
+                id = "s_$slot",
+                row = (slot / BOARD_COLS).toLong(),
+                col = (slot % BOARD_COLS).toLong(),
+                storageSlot = true
+            )
+        }
+        val deletes = overflowItems.map { it.id }
+        _selectedBoardCellId.value = null
+        viewModelScope.launch {
+            repository.commitBoardBatch(
+                userId = currentUserId,
+                writes = writes,
+                deletes = deletes
+            )
+            onApplyMode(true)
+            _toastMessage.value = "Modo simplificado activado · ${overflowItems.size} objeto(s) movidos al Almacén 🎒"
+        }
+    }
+
+    fun organizeBoard(simplified: Boolean = false) {
         val ready = readyState() ?: return
         val currentOrder = _boardSortOrder.value
         val nextOrder = if (currentOrder == BoardSortOrder.DESCENDING) {
@@ -829,6 +908,8 @@ class RonniepadViewModel(
         }
         _boardSortOrder.value = nextOrder
 
+        val activeCols = if (simplified) SIMPLIFIED_COLS else BOARD_COLS
+        val activeCapacity = if (simplified) SIMPLIFIED_ROWS * SIMPLIFIED_COLS else BOARD_ROWS * BOARD_COLS
         val chainRank = MergeCatalog.chains.mapIndexed { idx, c -> c.id to idx }.toMap()
         val boardItems = ready.boardCells
             .filter { !it.storageSlot }
@@ -837,10 +918,14 @@ class RonniepadViewModel(
                     .thenBy { if (currentOrder == BoardSortOrder.DESCENDING) -it.tier else it.tier }
             )
         if (boardItems.isEmpty()) return
+        if (simplified && boardItems.size > activeCapacity) {
+            _toastMessage.value = "Primero libera espacios para organizar dentro del tablero simplificado."
+            return
+        }
         val oldIds = boardItems.map { it.id }
         val newCells = boardItems.mapIndexed { idx, item ->
-            val r = idx / BOARD_COLS
-            val c = idx % BOARD_COLS
+            val r = idx / activeCols
+            val c = idx % activeCols
             item.copy(id = "r${r}_c${c}", row = r.toLong(), col = c.toLong(), storageSlot = false)
         }
         _selectedBoardCellId.value = null
@@ -1481,6 +1566,8 @@ class RonniepadViewModel(
     companion object {
         const val BOARD_ROWS = 9
         const val BOARD_COLS = 7
+        const val SIMPLIFIED_ROWS = 6
+        const val SIMPLIFIED_COLS = 5
         const val BASE_STORAGE_SLOTS = 10
         const val STORAGE_SLOTS_PER_LEVEL = 3
         const val ENERGY_INTERVAL_MS = 120_000L // 2 minutos por punto de energía

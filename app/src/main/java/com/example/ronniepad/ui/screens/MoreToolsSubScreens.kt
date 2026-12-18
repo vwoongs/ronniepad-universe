@@ -67,6 +67,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -581,27 +582,60 @@ fun SettingsSubScreen(
                     }
                 }
 
-                // 3. Estado de Partida Guardada
+                // 3. Estado de Partida Guardada y Sincronización Web PWA
                 item {
+                    val moduleSyncState by com.example.ronniepad.data.firebase.RonniepadCloudSyncSignals.syncState.collectAsStateWithLifecycle()
+                    val lastSynced by com.example.ronniepad.data.firebase.RonniepadCloudSyncSignals.lastSyncedLabel.collectAsStateWithLifecycle()
                     Card(
                         modifier = Modifier.fillMaxWidth().widthIn(max = 640.dp),
                         shape = RoundedCornerShape(20.dp),
                         colors = CardDefaults.cardColors(containerColor = palette.surface),
                         border = BorderStroke(1.dp, palette.border)
                     ) {
-                        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(if (hasPendingSync) Icons.Filled.CheckCircle else Icons.Filled.CloudDone, contentDescription = null, tint = palette.primary)
-                            Column {
-                                Text("Estado de la partida guardada", style = MaterialTheme.typography.labelLarge, color = palette.textPrimary)
-                                Text(
-                                    text = when {
-                                        isGuestMode -> "Guardado local en este dispositivo (Modo Invitado)."
-                                        hasPendingSync -> "Guardado localmente (sincronizando al recuperar conexión)."
-                                        else -> "Partida sincronizada y respaldada en la nube."
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = palette.textSecondary
-                                )
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Icon(if (hasPendingSync) Icons.Filled.CheckCircle else Icons.Filled.CloudDone, contentDescription = null, tint = palette.primary)
+                                Column {
+                                    Text("Estado de la partida guardada", style = MaterialTheme.typography.labelLarge, color = palette.textPrimary)
+                                    Text(
+                                        text = when {
+                                            isGuestMode -> "Guardado local en este dispositivo (Modo Invitado)."
+                                            hasPendingSync || moduleSyncState == com.example.ronniepad.data.firebase.CloudSyncState.SYNCING ->
+                                                "Sincronizando todos tus módulos con la nube…"
+                                            moduleSyncState == com.example.ronniepad.data.firebase.CloudSyncState.OFFLINE_OR_ERROR ->
+                                                "Cambios guardados en local; se subirán al volver la conexión."
+                                            lastSynced.isNotBlank() ->
+                                                "App y Web sincronizadas en tiempo real (última: $lastSynced)."
+                                            else -> "Partida y módulos sincronizados en la nube."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.textSecondary
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = palette.surfaceVariant.copy(alpha = 0.65f),
+                                border = BorderStroke(1.dp, palette.border)
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "Versión Web complementaria (PWA)",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = palette.primary
+                                    )
+                                    Text(
+                                        text = "Todos tus datos (perfil, habitación, merge, pedidos, historias, diario, ciclo, citas, calendario, posts y MyWorld) se sincronizan automáticamente al entrar con tu misma cuenta de Google en la web.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.textSecondary
+                                    )
+                                }
                             }
                         }
                     }

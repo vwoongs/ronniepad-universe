@@ -55,6 +55,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -99,6 +100,8 @@ fun JournalNotesSubScreen(
     val appContext = context.applicationContext
     val extrasStore = remember(appContext) { JournalExtrasStore(appContext) }
     val extrasMap by extrasStore.extrasByNoteId.collectAsStateWithLifecycle()
+    val extrasSyncRev by com.example.ronniepad.data.firebase.RonniepadCloudSyncSignals.journalExtrasRevision.collectAsStateWithLifecycle()
+    LaunchedEffect(extrasSyncRev) { if (extrasSyncRev > 0L) extrasStore.reloadFromDisk() }
 
     var editorExpanded by remember(notes.isEmpty()) { mutableStateOf(true) }
     var editorAdvancedMode by remember { mutableStateOf(false) }

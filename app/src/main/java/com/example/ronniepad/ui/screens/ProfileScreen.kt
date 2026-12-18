@@ -145,7 +145,6 @@ fun ProfileScreen(
     }
 
     var showEditBlogDialog by remember { mutableStateOf(false) }
-    var showEditUsernameDialog by remember { mutableStateOf(false) }
     var showEditCharacterNameDialog by remember { mutableStateOf(false) }
     var showMediaStudioDialog by remember { mutableStateOf(false) }
     var showRelationshipDialog by remember { mutableStateOf(false) }
@@ -191,7 +190,6 @@ fun ProfileScreen(
                     maxPosts = maxPosts,
                     modifier = Modifier.widthIn(max = 700.dp),
                     onEditDisplayNameClick = { showEditCharacterNameDialog = true },
-                    onEditUsernameClick = { showEditUsernameDialog = true },
                     topRightOverlay = {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             OutlinedButton(
@@ -685,27 +683,6 @@ fun ProfileScreen(
             onSave = { dn, un, sub, bio, pr, at, am, ht, hb, ft, fav, ct, cb, favChar, title ->
                 onUpdateProfile(dn, un, sub, bio, pr, at, am, ht, hb, ft, fav, ct, cb, favChar, title)
                 showEditBlogDialog = false
-            }
-        )
-    }
-
-    if (showEditUsernameDialog) {
-        EditMyworldUsernameDialog(
-            currentUsername = user.username,
-            currentDisplayName = user.displayName,
-            onDismiss = { showEditUsernameDialog = false },
-            onSave = { newUsername ->
-                if (onUpdateUsername != null) {
-                    onUpdateUsername(newUsername)
-                } else {
-                    onUpdateProfile(
-                        user.displayName, newUsername, user.blogSubtitle, user.bioStatus, user.pronouns,
-                        user.aboutTitle, user.aboutMe, user.hobbiesTitle, user.hobbies,
-                        user.favoritesTitle, user.favorites, user.customSectionTitle, user.customSectionBody,
-                        user.favoriteCharacterId, user.equippedTitle
-                    )
-                }
-                showEditUsernameDialog = false
             }
         )
     }

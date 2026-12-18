@@ -176,13 +176,48 @@ private fun RonniepadAuthenticatedShell(
     val profilePostsStore = remember(appContext, uid) { ProfilePostsStore(appContext, uid) }
     val cycleStore = remember(appContext) { com.example.ronniepad.data.local.CycleTrackerStore(appContext) }
     val cycleState by cycleStore.state.collectAsStateWithLifecycle()
+    val calendarStore = remember(appContext) { com.example.ronniepad.data.local.CalendarRemindersStore(appContext) }
+    val calendarState by calendarStore.state.collectAsStateWithLifecycle()
     val myworldStore = remember(appContext, uid) { com.example.ronniepad.data.local.MyworldStore(appContext, uid) }
     val myworldTweets by myworldStore.tweets.collectAsStateWithLifecycle()
     val customAvatars by myworldStore.customAvatars.collectAsStateWithLifecycle()
+    val customBanners by myworldStore.customBanners.collectAsStateWithLifecycle()
     val hiddenGalleryImages by myworldStore.hiddenGalleryImages.collectAsStateWithLifecycle()
     val boyRelationshipStatuses by myworldStore.boyRelationshipStatuses.collectAsStateWithLifecycle()
+    val acknowledgedNotificationIds by myworldStore.acknowledgedNotifications.collectAsStateWithLifecycle()
     val isCreatorAdmin = remember(isGuestMode, activeUserEmail) {
         !isGuestMode && AdminConfig.isAdminEmail(activeUserEmail)
+    }
+
+    if (!isGuestMode) {
+        val cloudSyncManager = remember(appContext, uid, activeUserEmail) {
+            com.example.ronniepad.data.firebase.RonniepadCloudSyncManager(
+                context = appContext,
+                userId = uid,
+                userEmail = activeUserEmail
+            )
+        }
+        DisposableEffect(cloudSyncManager) {
+            cloudSyncManager.start()
+            onDispose { cloudSyncManager.stop() }
+        }
+        val appearanceRev by com.example.ronniepad.data.firebase.RonniepadCloudSyncSignals.appearanceRevision.collectAsStateWithLifecycle()
+        val cycleRev by com.example.ronniepad.data.firebase.RonniepadCloudSyncSignals.cycleRevision.collectAsStateWithLifecycle()
+        val calendarRev by com.example.ronniepad.data.firebase.RonniepadCloudSyncSignals.calendarRevision.collectAsStateWithLifecycle()
+        val profilePostsRev by com.example.ronniepad.data.firebase.RonniepadCloudSyncSignals.profilePostsRevision.collectAsStateWithLifecycle()
+        val myworldRev by com.example.ronniepad.data.firebase.RonniepadCloudSyncSignals.myworldRevision.collectAsStateWithLifecycle()
+        LaunchedEffect(appearanceRev) { if (appearanceRev > 0L) appearanceStore.reloadFromDisk() }
+        LaunchedEffect(cycleRev) { if (cycleRev > 0L) cycleStore.reloadFromDisk() }
+        LaunchedEffect(calendarRev) { if (calendarRev > 0L) calendarStore.reloadFromDisk() }
+        LaunchedEffect(profilePostsRev) { if (profilePostsRev > 0L) profilePostsStore.reloadFromDisk() }
+        LaunchedEffect(myworldRev) { if (myworldRev > 0L) myworldStore.reloadFromDisk() }
+    }
+
+    val globalAdminPosts by com.example.ronniepad.data.firebase.RonniepadCloudSyncSignals.globalMyworldPosts.collectAsStateWithLifecycle()
+    LaunchedEffect(globalAdminPosts) {
+        if (globalAdminPosts.isNotEmpty()) {
+            myworldStore.mergeGlobalAdminPosts(globalAdminPosts)
+        }
     }
 
     val ronnieMyworldPosts = remember(myworldTweets) {
@@ -279,6 +314,7 @@ private fun RonniepadAuthenticatedShell(
     }
 
     var currentTab by remember { mutableStateOf(RonniepadTab.HOME) }
+    var pendingStoryMapCompanionId by remember { mutableStateOf<String?>(null) }
     var moreInitialDest by remember { mutableStateOf(MoreToolDestination.HUB) }
     var moreInitialGiftTab by remember { mutableIntStateOf(0) }
     var showCloudInviteBanner by remember { mutableStateOf(!guestPrefs.cloudBannerDismissed) }
@@ -496,17 +532,27 @@ private fun RonniepadAuthenticatedShell(
                                         celebration = orderCelebration,
                                         canFulfill = { order -> viewModel.canFulfillOrder(order, state.boardCells, nowEpochMs) },
                                         onCellTap = viewModel::onCellTapped,
-                                        onCellDrag = viewModel::onBoardItemDragged,
+                                        onCellDrag = { sr, sc, tr, tc ->
+                                            viewModel.onBoardItemDragged(sr, sc, tr, tc, appearance.mergeBoardSimplified)
+                                        },
                                         onMoveSelectedToStorage = viewModel::moveSelectedToFirstFreeStorage,
-                                        onGenerate = viewModel::generateFrom,
+                                        onGenerate = { genId -> viewModel.generateFrom(genId, appearance.mergeBoardSimplified) },
                                         onMultiplierChange = viewModel::setMultiplier,
                                         onSetPriorityChain = viewModel::setPriorityChain,
-                                        onOrganize = viewModel::organizeBoard,
+                                        onOrganize = { viewModel.organizeBoard(appearance.mergeBoardSimplified) },
                                         onSellSelected = viewModel::sellSelectedItem,
                                         onDeliverOrder = viewModel::deliverOrder,
                                         onRejectOrder = viewModel::rejectOrder,
                                         onDismissCelebration = viewModel::dismissOrderCelebration,
                                         onWatchEnergyAd = launchRewardedAd,
+                                        isSimplifiedBoard = appearance.mergeBoardSimplified,
+                                        simplifiedBoardAlertMessage = viewModel.simplifiedBoardOverflowAlert.collectAsStateWithLifecycle().value,
+                                        onToggleSimplifiedBoard = {
+                                            viewModel.toggleSimplifiedBoard(appearance.mergeBoardSimplified) { next ->
+                                                appearanceStore.update { it.copy(mergeBoardSimplified = next) }
+                                            }
+                                        },
+                                        onDismissSimplifiedBoardAlert = viewModel::dismissSimplifiedBoardAlert,
                                         onUpdateAppearance = { transform -> appearanceStore.update(transform) }
                                     )
                                     RonniepadTab.STORIES -> StoriesScreen(
@@ -515,6 +561,8 @@ private fun RonniepadAuthenticatedShell(
                                         trueRouteCelebration = trueRouteCelebration,
                                         isCreatorAdmin = isCreatorAdmin,
                                         appearance = appearance,
+                                        initialMapCompanionId = pendingStoryMapCompanionId,
+                                        onConsumeInitialMapCompanion = { pendingStoryMapCompanionId = null },
                                         onUpdateAppearance = { transform -> appearanceStore.update(transform) },
                                         onUnlockBranch = viewModel::unlockStoryBranch,
                                         onRecordChoice = viewModel::recordStoryChoice,
@@ -531,8 +579,23 @@ private fun RonniepadAuthenticatedShell(
                                         tweets = myworldTweets,
                                         profilePosts = ronnieMyworldPosts,
                                         customAvatars = customAvatars,
+                                        customBanners = customBanners,
                                         hiddenGalleryImages = hiddenGalleryImages,
                                         boyCustomStatuses = boyRelationshipStatuses,
+                                        orders = state.orders,
+                                        calendarState = calendarState,
+                                        cycleState = cycleState,
+                                        acknowledgedNotificationIds = acknowledgedNotificationIds,
+                                        onToggleNotificationAck = { key ->
+                                            val checked = myworldStore.toggleNotificationAcknowledged(key)
+                                            if (checked) {
+                                                viewModel.showToast("Marcado como listo ♡")
+                                            }
+                                        },
+                                        onOpenStoryRoute = { compId ->
+                                            pendingStoryMapCompanionId = compId
+                                            currentTab = RonniepadTab.STORIES
+                                        },
                                         onToggleHideGalleryItem = myworldStore::toggleGalleryImageHidden,
                                         onSetAllGalleryHidden = myworldStore::setAllGalleryImagesHidden,
                                         isCreatorAdmin = isCreatorAdmin,
@@ -553,20 +616,36 @@ private fun RonniepadAuthenticatedShell(
                                             myworldStore.updateRonniePost(tweetId, body, tag, images)
                                             viewModel.showToast("Post actualizado ♡")
                                         },
-                                        onAdminPublish = { authorId, authorType, body, tag, images, replyOptions, replyAffinities ->
-                                            myworldStore.adminPublishPost(authorId, authorType, body, tag, images, replyOptions, replyAffinities)
-                                            viewModel.showToast("Publicación oficial admin publicada ✨")
+                                        onAdminPublish = { authorId, authorType, body, tag, images, replyOptions, replyAffinities, scriptedReplies ->
+                                            myworldStore.adminPublishPost(authorId, authorType, body, tag, images, replyOptions, replyAffinities, scriptedReplies)
+                                            viewModel.showToast("Publicación oficial enviada a todos ✨")
                                         },
-                                        onReplyToBoy = { tweetId, replyText, boyName, boyId, affinityGain ->
-                                            myworldStore.replyToBoyTweet(tweetId, replyText, boyName)
+                                        onReplyToBoy = { tweetId, replyText, boyName, boyId, affinityGain, chosenOptionIndex ->
+                                            val triggered = myworldStore.replyToBoyTweet(tweetId, replyText, boyName, chosenOptionIndex)
                                             viewModel.addCompanionAffinity(boyId, affinityGain)
-                                            viewModel.showToast("Respuesta enviada a " + boyName + " (+" + affinityGain + " Afinidad) ♡")
+                                            val extra = if (triggered.isNotEmpty()) {
+                                                " · También respondió ${triggered.joinToString { "@$it" }} 💬"
+                                            } else ""
+                                            viewModel.showToast("Respuesta enviada a $boyName (+$affinityGain Afinidad) ♡$extra")
+                                        },
+                                        onEvaluateTimeTriggers = {
+                                            val spawnedCount = myworldStore.evaluateTimeTriggeredReplies()
+                                            if (spawnedCount > 0) {
+                                                viewModel.showToast("¡Hay $spawnedCount nueva(s) respuesta(s) en Myworld! 💬")
+                                            }
                                         },
                                         onToggleLike = myworldStore::toggleLike,
                                         onToggleBookmark = myworldStore::toggleBookmark,
                                         onTogglePin = myworldStore::togglePin,
                                         onDeleteTweet = myworldStore::deleteTweet,
                                         onSetBoyAvatar = myworldStore::setBoyCustomAvatar,
+                                        onSetBoyBanner = { compId, bannerVal ->
+                                            myworldStore.setBoyCustomBanner(compId, bannerVal)
+                                            viewModel.showToast(
+                                                if (bannerVal.isBlank()) "Banner restaurado al predeterminado"
+                                                else "Banner recomendado guardado ♡"
+                                            )
+                                        },
                                         onSelectTheme = viewModel::selectProfileTheme,
                                         onSelectBoyThemeAccent = viewModel::selectThemeAccent,
                                         onSelectRonnieSkin = viewModel::selectRonnieSkin,
@@ -583,6 +662,7 @@ private fun RonniepadAuthenticatedShell(
                                         companionsProgress = state.companions,
                                         hasPendingSync = state.hasPendingSync,
                                         isGuestMode = isGuestMode,
+                                        isCreatorAdmin = isCreatorAdmin,
                                         notes = state.notes,
                                         nowEpochMs = nowEpochMs,
                                         initialDestination = moreInitialDest,

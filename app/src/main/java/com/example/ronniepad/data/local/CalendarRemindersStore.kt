@@ -124,6 +124,10 @@ class CalendarRemindersStore(context: Context) {
         )
     }
 
+    fun reloadFromDisk() {
+        _state.value = read()
+    }
+
     fun setGoogleCalendarLinked(linked: Boolean, accountLabel: String) {
         val next = _state.value.copy(
             googleCalendarLinked = linked,

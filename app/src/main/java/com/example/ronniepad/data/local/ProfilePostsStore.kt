@@ -87,6 +87,10 @@ class ProfilePostsStore(
         }
     }
 
+    fun reloadFromDisk() {
+        _posts.value = readAll()
+    }
+
     fun createPost(
         body: String,
         tag: String,

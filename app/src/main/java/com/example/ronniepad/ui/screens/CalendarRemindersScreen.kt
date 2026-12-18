@@ -92,6 +92,8 @@ fun CalendarRemindersSubScreen(
     val appContext = context.applicationContext
     val store = remember(appContext) { CalendarRemindersStore(appContext) }
     val storeState by store.state.collectAsStateWithLifecycle()
+    val calendarSyncRev by com.example.ronniepad.data.firebase.RonniepadCloudSyncSignals.calendarRevision.collectAsStateWithLifecycle()
+    LaunchedEffect(calendarSyncRev) { if (calendarSyncRev > 0L) store.reloadFromDisk() }
 
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Calendario, 1 = Recordatorios
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }

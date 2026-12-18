@@ -1,0 +1,20 @@
+{
+  "name": "Ronniepad — Cozy Merge & Diary",
+  "short_name": "Ronniepad",
+  "description": "Tu pequeño espacio pastel: habitación, merge, pedidos con amor, historias, diario, calendario y bienestar sincronizados.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#FFF7FB",
+  "theme_color": "#C06C9B",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "./assets/app_icon.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}

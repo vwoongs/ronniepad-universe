@@ -49,6 +49,8 @@ import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.MailOutline
@@ -140,6 +142,10 @@ fun MergeScreen(
     onRejectOrder: (LoveOrderDoc) -> Unit,
     onDismissCelebration: () -> Unit,
     onWatchEnergyAd: () -> Unit,
+    isSimplifiedBoard: Boolean = false,
+    simplifiedBoardAlertMessage: String? = null,
+    onToggleSimplifiedBoard: () -> Unit = {},
+    onDismissSimplifiedBoardAlert: () -> Unit = {},
     onUpdateAppearance: ((ThemeAppearancePrefs) -> ThemeAppearancePrefs) -> Unit = {}
 ) {
     val palette = LocalRonniepadPalette.current
@@ -182,92 +188,131 @@ fun MergeScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            // 1. Compact Accent Banner: "Pedidos con Amor ♡"
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .clickable { showOrdersSheet = true }
-                    .testTag("orders_banner"),
-                shape = RoundedCornerShape(18.dp),
-                color = palette.primary.copy(alpha = if (palette.isDark) 0.22f else 0.14f),
-                border = BorderStroke(1.dp, if (readyCount > 0) MintSuccess else palette.primary.copy(alpha = 0.42f))
+            // 1. Compact Accent Banner: "Pedidos con Amor ♡" + Circular Simplified Board Toggle
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .clickable { showOrdersSheet = true }
+                        .testTag("orders_banner"),
+                    shape = RoundedCornerShape(18.dp),
+                    color = palette.primary.copy(alpha = if (palette.isDark) 0.22f else 0.14f),
+                    border = BorderStroke(1.dp, if (readyCount > 0) MintSuccess else palette.primary.copy(alpha = 0.42f))
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = palette.primary,
-                        modifier = Modifier.size(28.dp)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Filled.MailOutline,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Pedidos con Amor ♡",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = palette.textPrimary,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = if (readyCount > 0) {
-                                "¡$readyCount listo para contestar!"
-                            } else {
-                                "¡Tienes ${activeOrders.size} pedidos activos!"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (readyCount > 0) MintSuccess else palette.textSecondary,
-                            maxLines = 1
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
-                        activeOrders.take(3).forEach { ord ->
-                            val isCooling = ord.cooldownUntilEpochMs > nowEpochMs
-                            if (isCooling) {
-                                Surface(
-                                    modifier = Modifier.size(26.dp),
-                                    shape = CircleShape,
-                                    color = palette.surfaceVariant,
-                                    border = BorderStroke(1.dp, palette.border)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text("⏳", fontSize = 11.sp)
-                                    }
-                                }
-                            } else {
-                                val avatar = if (ord.specialOrder) {
-                                    CompanionsCatalog.byId(ord.requesterId).portraitRes
-                                } else {
-                                    CompanionsCatalog.npcById(ord.requesterId)?.avatarRes
-                                        ?: CompanionsCatalog.companions.first().portraitRes
-                                }
-                                Image(
-                                    painter = painterResource(id = avatar),
-                                    contentDescription = ord.requesterId,
-                                    modifier = Modifier
-                                        .size(26.dp)
-                                        .clip(CircleShape),
-                                    contentScale = ContentScale.Crop
+                        Surface(
+                            shape = CircleShape,
+                            color = palette.primary,
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.MailOutline,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Pedidos con Amor ♡",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = palette.textPrimary,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = if (readyCount > 0) {
+                                    "¡$readyCount listo para contestar!"
+                                } else {
+                                    "¡Tienes ${activeOrders.size} pedidos activos!"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (readyCount > 0) MintSuccess else palette.textSecondary,
+                                maxLines = 1
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+                            activeOrders.take(3).forEach { ord ->
+                                val isCooling = ord.cooldownUntilEpochMs > nowEpochMs
+                                if (isCooling) {
+                                    Surface(
+                                        modifier = Modifier.size(26.dp),
+                                        shape = CircleShape,
+                                        color = palette.surfaceVariant,
+                                        border = BorderStroke(1.dp, palette.border)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text("⏳", fontSize = 11.sp)
+                                        }
+                                    }
+                                } else {
+                                    val avatar = if (ord.specialOrder) {
+                                        CompanionsCatalog.byId(ord.requesterId).portraitRes
+                                    } else {
+                                        CompanionsCatalog.npcById(ord.requesterId)?.avatarRes
+                                            ?: CompanionsCatalog.companions.first().portraitRes
+                                    }
+                                    Image(
+                                        painter = painterResource(id = avatar),
+                                        contentDescription = ord.requesterId,
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .clip(CircleShape),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                }
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "Abrir pedidos",
+                            tint = palette.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = "Abrir pedidos",
-                        tint = palette.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
+                }
+
+                // Intuitive circular button to toggle Simplified (5x6 big items) vs Default (7x9) board
+                Surface(
+                    onClick = {
+                        if (appearance.hapticFeedbackEnabled) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        onToggleSimplifiedBoard()
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("btn_toggle_simplified_board"),
+                    shape = CircleShape,
+                    color = if (isSimplifiedBoard) palette.primary else palette.surface.copy(alpha = 0.96f),
+                    border = BorderStroke(
+                        width = if (isSimplifiedBoard) 1.5.dp else 1.dp,
+                        color = if (isSimplifiedBoard) palette.primary else palette.primary.copy(alpha = 0.45f)
+                    ),
+                    shadowElevation = 2.dp
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (isSimplifiedBoard) Icons.Filled.GridOn else Icons.Filled.GridView,
+                            contentDescription = if (isSimplifiedBoard) {
+                                "Volver al tablero completo (7×9)"
+                            } else {
+                                "Simplificar tablero (5×6)"
+                            },
+                            tint = if (isSimplifiedBoard) Color.White else palette.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
             }
 
@@ -335,13 +380,14 @@ fun MergeScreen(
                     .weight(1f),
                 contentAlignment = Alignment.Center
             ) {
-                val cols = RonniepadViewModel.BOARD_COLS
-                val rows = RonniepadViewModel.BOARD_ROWS
-                val gridGap = 2.dp
-                val framePad = 5.dp
+                val cols = if (isSimplifiedBoard) RonniepadViewModel.SIMPLIFIED_COLS else RonniepadViewModel.BOARD_COLS
+                val rows = if (isSimplifiedBoard) RonniepadViewModel.SIMPLIFIED_ROWS else RonniepadViewModel.BOARD_ROWS
+                val gridGap = if (isSimplifiedBoard) 4.dp else 2.dp
+                val framePad = if (isSimplifiedBoard) 7.dp else 5.dp
                 val availW = (maxWidth - framePad * 2 - gridGap * (cols - 1)).coerceAtLeast(140.dp)
                 val availH = (maxHeight - framePad * 2 - gridGap * (rows - 1)).coerceAtLeast(162.dp)
-                val cellSize = minOf(availW / cols, availH / rows).coerceIn(18.dp, 54.dp)
+                val maxCellCap = if (isSimplifiedBoard) 76.dp else 54.dp
+                val cellSize = minOf(availW / cols, availH / rows).coerceIn(18.dp, maxCellCap)
                 val boardWidth = cellSize * cols + gridGap * (cols - 1) + framePad * 2
 
                 val density = LocalDensity.current
@@ -836,6 +882,34 @@ fun MergeScreen(
     }
 
     // Item Info Dialog (opened via `i` icon on any item or selection bar)
+    if (simplifiedBoardAlertMessage != null) {
+        AlertDialog(
+            onDismissRequest = onDismissSimplifiedBoardAlert,
+            title = {
+                Text(
+                    text = "Tablero simplificado",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = palette.primary
+                )
+            },
+            text = {
+                Text(
+                    text = simplifiedBoardAlertMessage,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.textPrimary
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = onDismissSimplifiedBoardAlert,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("btn_dismiss_simplified_alert")
+                ) {
+                    Text("Entendido ♡", fontWeight = FontWeight.Bold, color = palette.primary)
+                }
+            }
+        )
+    }
+
     if (infoItemCell != null) {
         val itemCell = infoItemCell!!
         val chain = MergeCatalog.chainById(itemCell.chainId)

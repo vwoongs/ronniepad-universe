@@ -13,5 +13,20 @@
     "ui": {
       "enabled": false
     }
+  },
+  "hosting": {
+    "public": "web-companion",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**",
+      "README.md"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ]
   }
 }

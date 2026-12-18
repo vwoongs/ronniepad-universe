@@ -45,6 +45,7 @@ data class NpcInfo(
     val role: String,
     @DrawableRes val avatarRes: Int,
     @DrawableRes val vnSpriteRes: Int? = null,
+    @DrawableRes val bannerRes: Int? = null,
     val signatureColorHex: Long = 0xFFC06C9BL,
     val bio: String = ""
 )

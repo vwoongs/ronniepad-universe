@@ -23,6 +23,7 @@ object ExtraNpcsCatalog {
             role = "NPC • Cafetería Nocturna",
             avatarRes = R.drawable.img_npc_mika,
             vnSpriteRes = R.drawable.img_expr_neutral,
+            bannerRes = R.drawable.img_study_jasper,
             signatureColorHex = com.example.ronniepad.ui.theme.CharacterMasterColors.npcBaseColorHex("sora", 0xFF7B8CDEL),
             bio = "Barista amable de la esquina que siempre guarda té caliente para Ronnie."
         ),
@@ -32,6 +33,7 @@ object ExtraNpcsCatalog {
             role = "NPC • Estudio de Fotografía",
             avatarRes = R.drawable.img_npc_elliot,
             vnSpriteRes = R.drawable.img_expr_surprised,
+            bannerRes = R.drawable.img_jasper_banner,
             signatureColorHex = com.example.ronniepad.ui.theme.CharacterMasterColors.npcBaseColorHex("noel", 0xFF5FA896L),
             bio = "Fotógrafo freelance que captura los momentos especiales del barrio."
         )

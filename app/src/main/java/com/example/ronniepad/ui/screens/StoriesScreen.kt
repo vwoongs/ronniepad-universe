@@ -1,6 +1,11 @@
 package com.example.ronniepad.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -31,6 +36,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -105,6 +111,8 @@ fun StoriesScreen(
     trueRouteCelebration: TrueRouteCelebration?,
     isCreatorAdmin: Boolean = false,
     appearance: ThemeAppearancePrefs = ThemeAppearancePrefs(),
+    initialMapCompanionId: String? = null,
+    onConsumeInitialMapCompanion: () -> Unit = {},
     onUpdateAppearance: ((ThemeAppearancePrefs) -> ThemeAppearancePrefs) -> Unit = {},
     onUnlockBranch: (String, StoryEpisodeDef) -> Unit,
     onRecordChoice: (String, String, String, Int) -> Unit,
@@ -117,12 +125,26 @@ fun StoriesScreen(
     val customStore = remember(appContext) { CustomStoriesStore(appContext) }
     val customRecords by customStore.records.collectAsStateWithLifecycle()
     val hiddenBaseIds by customStore.hiddenEpisodeIds.collectAsStateWithLifecycle()
+    val creatorSyncRev by com.example.ronniepad.data.firebase.RonniepadCloudSyncSignals.creatorStoriesRevision.collectAsStateWithLifecycle()
+    LaunchedEffect(creatorSyncRev) { if (creatorSyncRev > 0L) customStore.reloadFromDisk() }
 
     var subView by remember { mutableStateOf(StoriesSubView.GRID) }
     var selectedCompanionId by remember { mutableStateOf("jasper") }
     var activeEpisode by remember { mutableStateOf<StoryEpisodeDef?>(null) }
     var branchToUnlock by remember { mutableStateOf<StoryEpisodeDef?>(null) }
     var studioEditTarget by remember { mutableStateOf<Triple<String, String, StoryEpisodeDef>?>(null) }
+
+    LaunchedEffect(initialMapCompanionId) {
+        if (!initialMapCompanionId.isNullOrBlank()) {
+            val nowMs = System.currentTimeMillis()
+            onUpdateAppearance { prefs ->
+                prefs.copy(storiesLastOpenedMs = prefs.storiesLastOpenedMs + (initialMapCompanionId to nowMs))
+            }
+            selectedCompanionId = initialMapCompanionId
+            subView = StoriesSubView.MAP
+            onConsumeInitialMapCompanion()
+        }
+    }
 
     when (subView) {
         StoriesSubView.MAP -> {
@@ -142,6 +164,10 @@ fun StoriesScreen(
                 isCreatorAdmin = isCreatorAdmin,
                 onBack = { subView = StoriesSubView.GRID },
                 onStartEpisode = { episode ->
+                    val nowMs = System.currentTimeMillis()
+                    onUpdateAppearance { prefs ->
+                        prefs.copy(storiesLastOpenedMs = prefs.storiesLastOpenedMs + (selectedCompanionId to nowMs))
+                    }
                     activeEpisode = episode
                     subView = StoriesSubView.READER
                 },
@@ -180,6 +206,10 @@ fun StoriesScreen(
                         onRecordChoice(selectedCompanionId, ep.id, choice.id, choice.affinityDelta)
                     },
                     onFinishEpisode = {
+                        val nowMs = System.currentTimeMillis()
+                        onUpdateAppearance { prefs ->
+                            prefs.copy(storiesLastOpenedMs = prefs.storiesLastOpenedMs + (selectedCompanionId to nowMs))
+                        }
                         onCompleteEpisode(selectedCompanionId, ep)
                         subView = StoriesSubView.MAP
                     }
@@ -285,25 +315,19 @@ fun StoriesScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 152.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .widthIn(max = 700.dp),
-                    contentPadding = PaddingValues(bottom = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                val storyEntries = remember(
+                    companionsProgress,
+                    customRecords,
+                    hiddenBaseIds,
+                    appearance.storiesLastOpenedMs
                 ) {
-                    items(CompanionsCatalog.companions, key = { it.id }) { comp ->
+                    CompanionsCatalog.companions.mapIndexed { index, comp ->
                         val prog = companionsProgress[comp.id]
                             ?: CompanionProgressDoc(companionId = comp.id)
-                        val baseEpisodes = remember(comp.id) { StoriesCatalog.episodesFor(comp.id) }
-                        val baseIds = remember(baseEpisodes) { baseEpisodes.map { it.id }.toSet() }
+                        val baseEpisodes = StoriesCatalog.episodesFor(comp.id)
+                        val baseIds = baseEpisodes.map { it.id }.toSet()
                         val visibleBaseCount = baseEpisodes.count { it.id !in hiddenBaseIds }
-                        val extraCount = remember(customRecords, comp.id, baseIds) {
-                            customRecords.count { it.companionId == comp.id && it.episode.id !in baseIds }
-                        }
+                        val extraCount = customRecords.count { it.companionId == comp.id && it.episode.id !in baseIds }
                         val totalCount = (visibleBaseCount + extraCount).coerceAtLeast(1)
                         val pct = ((prog.completedEpisodes.size.toFloat() / totalCount) * 100f)
                             .toInt()
@@ -314,116 +338,178 @@ fun StoriesScreen(
                             comp.id == "jasper" || comp.id == "johannes" -> "Nuevo"
                             else -> "Disponible"
                         }
+                        val localMs = appearance.storiesLastOpenedMs[comp.id] ?: 0L
+                        val hasPlayedRoute = prog.completedEpisodes.isNotEmpty() || prog.savedChoices.isNotEmpty()
+                        val activityMs = when {
+                            localMs > 0L -> localMs
+                            hasPlayedRoute -> prog.updatedAt?.toDate()?.time ?: 1L
+                            else -> 0L
+                        }
+                        StoryCompanionRowStats(
+                            comp = comp,
+                            progress = prog,
+                            totalCount = totalCount,
+                            pct = pct,
+                            badgeText = badgeText,
+                            lastActivityMs = activityMs,
+                            catalogIndex = index
+                        )
+                    }
+                }
+                val sortedEntries = remember(storyEntries, appearance.storiesSortMode) {
+                    sortStoryEntries(storyEntries, appearance.storiesSortMode)
+                }
+                val pinnedEntry = remember(storyEntries, appearance.pinnedStoryCompanionId) {
+                    if (appearance.pinnedStoryCompanionId.isBlank()) null
+                    else storyEntries.firstOrNull { it.comp.id == appearance.pinnedStoryCompanionId }
+                }
 
+                val openCompanionRoute: (String) -> Unit = { compId ->
+                    val nowMs = System.currentTimeMillis()
+                    onUpdateAppearance { prefs ->
+                        prefs.copy(storiesLastOpenedMs = prefs.storiesLastOpenedMs + (compId to nowMs))
+                    }
+                    selectedCompanionId = compId
+                    subView = StoriesSubView.MAP
+                }
+
+                val togglePinCompanion: (String) -> Unit = { compId ->
+                    onUpdateAppearance { prefs ->
+                        val nextPinned = if (prefs.pinnedStoryCompanionId == compId) "" else compId
+                        prefs.copy(pinnedStoryCompanionId = nextPinned)
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = pinnedEntry != null,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically(),
+                    modifier = Modifier.widthIn(max = 700.dp)
+                ) {
+                    if (pinnedEntry != null) {
+                        Column {
+                            PinnedStoryQuickAccessBanner(
+                                entry = pinnedEntry,
+                                onOpenRoute = { openCompanionRoute(pinnedEntry.comp.id) },
+                                onUnpin = { togglePinCompanion(pinnedEntry.comp.id) }
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                        }
+                    }
+                }
+
+                StoriesFilterAndViewBar(
+                    sortMode = appearance.storiesSortMode,
+                    viewMode = appearance.storiesViewMode,
+                    onSelectSort = { mode ->
+                        onUpdateAppearance { it.copy(storiesSortMode = mode) }
+                    },
+                    onSelectView = { mode ->
+                        onUpdateAppearance { it.copy(storiesViewMode = mode) }
+                    },
+                    modifier = Modifier.widthIn(max = 700.dp)
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                if (sortedEntries.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .widthIn(max = 700.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Card(
+                            shape = RoundedCornerShape(22.dp),
+                            colors = CardDefaults.cardColors(containerColor = palette.surface.copy(alpha = 0.94f)),
+                            border = BorderStroke(1.dp, palette.border),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(20.dp))
-                                .clickable {
-                                    selectedCompanionId = comp.id
-                                    subView = StoriesSubView.MAP
-                                }
-                                .testTag("story_card_${comp.id}"),
-                            shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(containerColor = palette.surface),
-                            border = BorderStroke(1.5.dp, comp.effectiveColor().copy(alpha = 0.45f)),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+                                .padding(horizontal = 8.dp)
+                                .testTag("stories_recent_empty_state")
                         ) {
                             Column(
-                                modifier = Modifier.padding(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp, vertical = 26.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Box(modifier = Modifier.fillMaxWidth()) {
-                                    Image(
-                                        painter = painterResource(id = comp.portraitRes),
-                                        contentDescription = comp.name,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(132.dp)
-                                            .clip(RoundedCornerShape(14.dp)),
-                                        contentScale = ContentScale.Crop
-                                    )
-                                    Surface(
-                                        modifier = Modifier
-                                            .align(Alignment.TopStart)
-                                            .padding(6.dp),
-                                        shape = CircleShape,
-                                        color = palette.surface.copy(alpha = 0.92f)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                        ) {
-                                            Text(comp.currencyEmoji, fontSize = 11.sp)
-                                            Text(
-                                                text = "${prog.specialCoins}",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = comp.effectiveColor()
-                                            )
-                                        }
-                                    }
-                                    Surface(
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(6.dp),
-                                        shape = CircleShape,
-                                        color = palette.surface.copy(alpha = 0.92f)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Favorite,
-                                                contentDescription = null,
-                                                tint = comp.effectiveColor(),
-                                                modifier = Modifier.size(12.dp)
-                                            )
-                                            Text(
-                                                text = "Nv.${prog.affinityLevel}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = palette.textPrimary
-                                            )
-                                        }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = palette.primary.copy(alpha = 0.14f),
+                                    modifier = Modifier.size(56.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Filled.History,
+                                            contentDescription = null,
+                                            tint = palette.primary,
+                                            modifier = Modifier.size(28.dp)
+                                        )
                                     }
                                 }
-
                                 Text(
-                                    text = comp.name,
+                                    text = "Aún no tienes rutas recientes",
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                     color = palette.textPrimary,
-                                    maxLines = 1
+                                    textAlign = TextAlign.Center
                                 )
                                 Text(
-                                    text = "T.1 • ${prog.completedEpisodes.size}/$totalCount ($pct%)",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    text = "Cuando abras o juegues la historia de algún chico aparecerá aquí, ordenada de la más reciente a la más antigua ♡",
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = palette.textSecondary,
-                                    maxLines = 1
+                                    textAlign = TextAlign.Center
                                 )
-                                LinearProgressIndicator(
-                                    progress = { pct / 100f },
+                                Button(
+                                    onClick = { onUpdateAppearance { it.copy(storiesSortMode = "affinity") } },
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(6.dp)
-                                        .clip(RoundedCornerShape(4.dp)),
-                                    color = comp.effectiveColor(),
-                                    trackColor = palette.surfaceVariant
-                                )
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = comp.effectiveColor().copy(alpha = 0.14f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("btn_recent_back_to_affinity"),
+                                    shape = RoundedCornerShape(14.dp)
                                 ) {
-                                    Text(
-                                        text = badgeText,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = comp.effectiveColor(),
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
+                                    Text("Explorar por afinidad")
                                 }
                             }
+                        }
+                    }
+                } else if (appearance.storiesViewMode == "list") {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .widthIn(max = 700.dp),
+                        contentPadding = PaddingValues(bottom = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(sortedEntries, key = { it.comp.id }) { entry ->
+                            StoryCompanionListCard(
+                                entry = entry,
+                                isPinned = entry.comp.id == appearance.pinnedStoryCompanionId,
+                                onClick = { openCompanionRoute(entry.comp.id) },
+                                onTogglePin = { togglePinCompanion(entry.comp.id) }
+                            )
+                        }
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 152.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .widthIn(max = 700.dp),
+                        contentPadding = PaddingValues(bottom = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(sortedEntries, key = { it.comp.id }) { entry ->
+                            StoryCompanionGridCard(
+                                entry = entry,
+                                isPinned = entry.comp.id == appearance.pinnedStoryCompanionId,
+                                onClick = { openCompanionRoute(entry.comp.id) },
+                                onTogglePin = { togglePinCompanion(entry.comp.id) }
+                            )
                         }
                     }
                 }

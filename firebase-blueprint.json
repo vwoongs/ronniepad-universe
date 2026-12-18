@@ -160,7 +160,7 @@
     },
     "PlayerNote": {
       "title": "PlayerNote",
-      "description": "Personal player note stored in the More -> Notes tool.",
+      "description": "Personal player note stored in the Journal/Notes tool.",
       "type": "object",
       "properties": {
         "title": { "type": "string" },
@@ -184,6 +184,184 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["txType", "productId", "gemsGranted", "coinsGranted", "energyGranted", "createdAt"]
+    },
+    "AppearanceModule": {
+      "title": "AppearanceModule",
+      "description": "Advanced theme, background, font, room name, VN reader, Orders chat theme, and custom boy colors.",
+      "type": "object",
+      "properties": {
+        "settingsAdvancedMode": { "type": "boolean" },
+        "backgroundStyleType": { "type": "string" },
+        "backgroundGradientType": { "type": "string" },
+        "backgroundGradientStartArgb": { "type": "integer" },
+        "backgroundGradientEndArgb": { "type": "integer" },
+        "backgroundImageFileName": { "type": "string" },
+        "buttonStyleType": { "type": "string" },
+        "buttonGradientType": { "type": "string" },
+        "useCustomButtonColors": { "type": "boolean" },
+        "customButtonPrimaryArgb": { "type": "integer" },
+        "customButtonSecondaryArgb": { "type": "integer" },
+        "patternId": { "type": "string" },
+        "patternScale": { "type": "number" },
+        "useCustomAccent": { "type": "boolean" },
+        "customAccentArgb": { "type": "integer" },
+        "useCustomBackground": { "type": "boolean" },
+        "customBackgroundArgb": { "type": "integer" },
+        "textColorMode": { "type": "string" },
+        "customTextArgb": { "type": "integer" },
+        "fontFamilyId": { "type": "string" },
+        "boldTextEnabled": { "type": "boolean" },
+        "relaxedReadingEnabled": { "type": "boolean" },
+        "hapticFeedbackEnabled": { "type": "boolean" },
+        "vnReaderThemeMode": { "type": "string" },
+        "vnTextAlign": { "type": "string" },
+        "vnTextSizeSp": { "type": "integer" },
+        "roomName": { "type": "string" },
+        "ordersChatThemeId": { "type": "string" },
+        "ordersChatBgType": { "type": "string" },
+        "ordersChatBgColorArgb": { "type": "integer" },
+        "ordersChatBgDoodle": { "type": "boolean" },
+        "ordersChatBgImageFileName": { "type": "string" },
+        "boyCustomColorsJson": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "CycleTrackerModule": {
+      "title": "CycleTrackerModule",
+      "description": "Menstrual cycle tracker and medical appointments tracker (separate toggles and records).",
+      "type": "object",
+      "properties": {
+        "isModuleEnabled": { "type": "boolean" },
+        "isMedicalModuleEnabled": { "type": "boolean" },
+        "notificationsEnabled": { "type": "boolean" },
+        "homeDialoguesEnabled": { "type": "boolean" },
+        "cycleLengthDays": { "type": "integer" },
+        "periodDurationDays": { "type": "integer" },
+        "cycleStartsJson": { "type": "string" },
+        "checkInsJson": { "type": "string" },
+        "remindersJson": { "type": "string" },
+        "medicalAppointmentsJson": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "CalendarModule": {
+      "title": "CalendarModule",
+      "description": "Custom calendar events and character reminders.",
+      "type": "object",
+      "properties": {
+        "googleCalendarLinked": { "type": "boolean" },
+        "googleAccountLabel": { "type": "string" },
+        "customEventsJson": { "type": "string" },
+        "remindersJson": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "AffinityLimitsModule": {
+      "title": "AffinityLimitsModule",
+      "description": "Rolling window affinity gain timestamps per companion.",
+      "type": "object",
+      "properties": {
+        "limitsJson": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "MyworldMetaModule": {
+      "title": "MyworldMetaModule",
+      "description": "MyWorld custom avatar references, hidden gallery items, and boy relationship statuses.",
+      "type": "object",
+      "properties": {
+        "customAvatarsJson": { "type": "string" },
+        "hiddenGalleryJson": { "type": "string" },
+        "boyStatusesJson": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "CreatorMetaModule": {
+      "title": "CreatorMetaModule",
+      "description": "Admin-managed hidden built-in episode IDs.",
+      "type": "object",
+      "properties": {
+        "hiddenEpisodeIds": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "JournalExtras": {
+      "title": "JournalExtras",
+      "description": "Rich journal decoration metadata keyed by noteId.",
+      "type": "object",
+      "properties": {
+        "subtitle": { "type": "string" },
+        "stickerIds": { "type": "array" },
+        "imageFileName": { "type": "string" },
+        "themeId": { "type": "string" },
+        "customBgType": { "type": "string" },
+        "customBgColorArgb": { "type": "integer" },
+        "customBgImageFileName": { "type": "string" },
+        "customTextColorArgb": { "type": "integer" },
+        "customTitleColorArgb": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "ProfilePost": {
+      "title": "ProfilePost",
+      "description": "Microblog post on the player profile.",
+      "type": "object",
+      "properties": {
+        "body": { "type": "string" },
+        "tag": { "type": "string" },
+        "imageFileName": { "type": "string" },
+        "imageFileNames": { "type": "array" },
+        "createdAtEpochMs": { "type": "integer" },
+        "liked": { "type": "boolean" },
+        "likesCount": { "type": "integer" },
+        "reposted": { "type": "boolean" },
+        "repostsCount": { "type": "integer" },
+        "bookmarked": { "type": "boolean" },
+        "isPinned": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "MyworldPost": {
+      "title": "MyworldPost",
+      "description": "Social feed tweet and interaction state in MyWorld.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorType": { "type": "string" },
+        "body": { "type": "string" },
+        "imageFileNames": { "type": "array" },
+        "tag": { "type": "string" },
+        "createdAtEpochMs": { "type": "integer" },
+        "likedByRonnie": { "type": "boolean" },
+        "likesCount": { "type": "integer" },
+        "bookmarkedByRonnie": { "type": "boolean" },
+        "isPinned": { "type": "boolean" },
+        "replyToTweetId": { "type": "string" },
+        "replyOptions": { "type": "array" },
+        "replyAffinities": { "type": "array" },
+        "hasReplied": { "type": "boolean" },
+        "likedByBoyIds": { "type": "array" },
+        "isPrivate": { "type": "boolean" },
+        "visibleBoyIds": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "CreatorStory": {
+      "title": "CreatorStory",
+      "description": "Admin-created custom branching visual novel episode.",
+      "type": "object",
+      "properties": {
+        "companionId": { "type": "string" },
+        "branchSlot": { "type": "string" },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "isBranchB": { "type": "boolean" },
+        "unlockSpecialCoins": { "type": "integer" },
+        "requiredAffinityLevel": { "type": "integer" },
+        "isTrueRouteFinale": { "type": "boolean" },
+        "nodesJson": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
     }
   },
   "firestore": {
@@ -205,11 +383,51 @@
     },
     "/users/{userId}/notes/{noteId}": {
       "schema": { "$ref": "#/entities/PlayerNote" },
-      "description": "Personal notes created in More -> Notes."
+      "description": "Personal notes created in Journal/Notes."
     },
     "/users/{userId}/transactions/{txId}": {
       "schema": { "$ref": "#/entities/EconomyTransaction" },
       "description": "Immutable economy reward and purchase records."
+    },
+    "/users/{userId}/modules/appearance": {
+      "schema": { "$ref": "#/entities/AppearanceModule" },
+      "description": "Advanced appearance prefs, room title, VN reader, and Pedidos con Amor chat theme."
+    },
+    "/users/{userId}/modules/cycleTracker": {
+      "schema": { "$ref": "#/entities/CycleTrackerModule" },
+      "description": "Menstrual cycle tracker and medical appointments."
+    },
+    "/users/{userId}/modules/calendar": {
+      "schema": { "$ref": "#/entities/CalendarModule" },
+      "description": "Custom calendar events and character reminders."
+    },
+    "/users/{userId}/modules/affinityLimits": {
+      "schema": { "$ref": "#/entities/AffinityLimitsModule" },
+      "description": "Dialogue affinity gain cooldown timestamps."
+    },
+    "/users/{userId}/modules/myworldMeta": {
+      "schema": { "$ref": "#/entities/MyworldMetaModule" },
+      "description": "MyWorld avatar metadata and relationship statuses."
+    },
+    "/users/{userId}/modules/creatorMeta": {
+      "schema": { "$ref": "#/entities/CreatorMetaModule" },
+      "description": "Admin hidden built-in episodes."
+    },
+    "/users/{userId}/journalExtras/{noteId}": {
+      "schema": { "$ref": "#/entities/JournalExtras" },
+      "description": "Journal note visual decorations."
+    },
+    "/users/{userId}/profilePosts/{postId}": {
+      "schema": { "$ref": "#/entities/ProfilePost" },
+      "description": "Profile microblog posts."
+    },
+    "/users/{userId}/myworldPosts/{postId}": {
+      "schema": { "$ref": "#/entities/MyworldPost" },
+      "description": "MyWorld social posts and interactions."
+    },
+    "/users/{userId}/creatorStories/{storyId}": {
+      "schema": { "$ref": "#/entities/CreatorStory" },
+      "description": "Admin-authored custom visual novel episodes."
     }
   }
 }

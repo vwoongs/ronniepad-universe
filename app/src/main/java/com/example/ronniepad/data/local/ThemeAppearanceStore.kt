@@ -39,7 +39,12 @@ data class ThemeAppearancePrefs(
     val ordersChatBgColorArgb: Long = 0L,
     val ordersChatBgDoodle: Boolean = true,
     val ordersChatBgImageFileName: String = "",
-    val boyCustomColorsArgb: Map<String, Long> = emptyMap()
+    val boyCustomColorsArgb: Map<String, Long> = emptyMap(),
+    val mergeBoardSimplified: Boolean = false,
+    val storiesViewMode: String = "grid", // "grid", "list"
+    val storiesSortMode: String = "affinity", // "affinity", "progress", "recent"
+    val pinnedStoryCompanionId: String = "",
+    val storiesLastOpenedMs: Map<String, Long> = emptyMap()
 )
 
 data class ThemePatternDef(
@@ -204,7 +209,13 @@ class ThemeAppearanceStore(context: Context) {
         ordersChatBgColorArgb = prefs.getLong("ordersChatBgColorArgb", 0L),
         ordersChatBgDoodle = prefs.getBoolean("ordersChatBgDoodle", true),
         ordersChatBgImageFileName = prefs.getString("ordersChatBgImageFileName", "") ?: "",
-        boyCustomColorsArgb = decodeBoyColors(prefs.getString("boyCustomColorsArgb", "") ?: "")
+        boyCustomColorsArgb = decodeBoyColors(prefs.getString("boyCustomColorsArgb", "") ?: ""),
+        mergeBoardSimplified = prefs.getBoolean("mergeBoardSimplified", false),
+        storiesViewMode = prefs.getString("storiesViewMode", "grid") ?: "grid",
+        storiesSortMode = (prefs.getString("storiesSortMode", "affinity") ?: "affinity")
+            .takeIf { it in setOf("affinity", "progress", "recent") } ?: "affinity",
+        pinnedStoryCompanionId = prefs.getString("pinnedStoryCompanionId", "") ?: "",
+        storiesLastOpenedMs = decodeBoyColors(prefs.getString("storiesLastOpenedMs", "") ?: "")
     )
 
     private fun decodeBoyColors(raw: String): Map<String, Long> {
@@ -268,6 +279,15 @@ class ThemeAppearanceStore(context: Context) {
             .putBoolean("ordersChatBgDoodle", next.ordersChatBgDoodle)
             .putString("ordersChatBgImageFileName", next.ordersChatBgImageFileName)
             .putString("boyCustomColorsArgb", encodeBoyColors(next.boyCustomColorsArgb))
+            .putBoolean("mergeBoardSimplified", next.mergeBoardSimplified)
+            .putString("storiesViewMode", next.storiesViewMode)
+            .putString("storiesSortMode", next.storiesSortMode)
+            .putString("pinnedStoryCompanionId", next.pinnedStoryCompanionId)
+            .putString("storiesLastOpenedMs", encodeBoyColors(next.storiesLastOpenedMs))
             .apply()
+    }
+
+    fun reloadFromDisk() {
+        _state.value = read()
     }
 }

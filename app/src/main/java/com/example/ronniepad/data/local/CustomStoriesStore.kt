@@ -124,10 +124,16 @@ class CustomStoriesStore(appContext: Context) {
 
     fun exportAsJson(): String = serialize(_records.value).toString(2)
 
+    fun reloadFromDisk() {
+        _records.value = load()
+        _hiddenEpisodeIds.value = loadHiddenIds()
+    }
+
     private fun save(list: List<CreatorEpisodeRecord>) {
         _records.value = list
         try {
             file.writeText(serialize(list).toString())
+            com.example.ronniepad.data.firebase.RonniepadCloudSyncSignals.notifyCreatorStoriesChanged()
         } catch (e: Exception) {
             Log.e("CustomStoriesStore", "Failed writing custom episodes", e)
         }
@@ -138,6 +144,7 @@ class CustomStoriesStore(appContext: Context) {
         try {
             val arr = JSONArray().apply { ids.forEach { put(it) } }
             hiddenFile.writeText(arr.toString())
+            com.example.ronniepad.data.firebase.RonniepadCloudSyncSignals.notifyCreatorStoriesChanged()
         } catch (e: Exception) {
             Log.e("CustomStoriesStore", "Failed writing hidden episode ids", e)
         }

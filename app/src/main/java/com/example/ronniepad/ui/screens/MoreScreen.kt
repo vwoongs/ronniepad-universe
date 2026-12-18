@@ -1,5 +1,7 @@
 package com.example.ronniepad.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -8,6 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,26 +26,39 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,13 +71,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ronniepad.data.catalog.CustomizationCatalog
+import com.example.ronniepad.data.firebase.RonniepadCloudSyncSignals
+import com.example.ronniepad.data.local.CommunityLinksDefaults
+import com.example.ronniepad.data.local.CommunityLinksStore
+import com.example.ronniepad.data.local.CommunitySocialLink
 import com.example.ronniepad.data.local.CycleTrackerStore
 import com.example.ronniepad.data.local.ThemeAppearancePrefs
 import com.example.ronniepad.model.CompanionProgressDoc
@@ -96,6 +120,7 @@ fun MoreScreen(
     companionsProgress: Map<String, CompanionProgressDoc>,
     hasPendingSync: Boolean,
     isGuestMode: Boolean,
+    isCreatorAdmin: Boolean = false,
     notes: List<PlayerNoteDoc>,
     nowEpochMs: Long,
     initialDestination: MoreToolDestination,
@@ -182,6 +207,8 @@ fun MoreScreen(
         )
         MoreToolDestination.FOLLOW -> FollowSubScreen(
             user = user,
+            isCreatorAdmin = isCreatorAdmin,
+            onShowMessage = onShowMessage,
             onBack = { currentDest = MoreToolDestination.HUB; onDestinationHandled() }
         )
         MoreToolDestination.SETTINGS -> SettingsSubScreen(
@@ -473,44 +500,341 @@ private fun calcContrastTextColor(background: Color): Color {
     return if (luma > 0.65f) Color(0xFF2B1E2E) else Color.White
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FollowSubScreen(user: UserStateDoc, onBack: () -> Unit) {
+private fun FollowSubScreen(
+    user: UserStateDoc,
+    isCreatorAdmin: Boolean,
+    onShowMessage: (String) -> Unit,
+    onBack: () -> Unit
+) {
     val palette = LocalRonniepadPalette.current
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val skin = CustomizationCatalog.ronnieSkinById(user.ronnieSkinId)
+    val communityStore = remember(context.applicationContext) { CommunityLinksStore(context.applicationContext) }
+    val communityState by communityStore.state.collectAsStateWithLifecycle()
+    val communityRev by RonniepadCloudSyncSignals.communityRevision.collectAsStateWithLifecycle()
+    LaunchedEffect(communityRev) {
+        if (communityRev > 0L) communityStore.reloadFromDisk()
+    }
+
+    var editingHeader by remember { mutableStateOf(false) }
+    var draftTitle by remember(communityState.title) { mutableStateOf(communityState.title) }
+    var draftSubtitle by remember(communityState.subtitle) { mutableStateOf(communityState.subtitle) }
+
+    var showLinkDialog by remember { mutableStateOf(false) }
+    var editingLink by remember { mutableStateOf<CommunitySocialLink?>(null) }
+    var linkLabel by remember { mutableStateOf("") }
+    var linkHandle by remember { mutableStateOf("") }
+    var linkUrl by remember { mutableStateOf("") }
+    var linkPlatform by remember { mutableStateOf("instagram") }
+
+    val openLinkEditor: (CommunitySocialLink?) -> Unit = { target ->
+        editingLink = target
+        linkLabel = target?.label ?: ""
+        linkHandle = target?.handle ?: ""
+        linkUrl = target?.url ?: ""
+        linkPlatform = target?.platform ?: "instagram"
+        showLinkDialog = true
+    }
+
+    val openSafeUrl: (CommunitySocialLink) -> Unit = { link ->
+        val safe = CommunityLinksDefaults.sanitizeHttpsUrl(link.url)
+        if (safe.isBlank()) {
+            onShowMessage("Esta red aún no tiene enlace configurado.")
+        } else {
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safe)))
+            }.onFailure {
+                onShowMessage("No se pudo abrir el enlace.")
+            }
+        }
+    }
+
     RonniepadPatternBackground {
-    Column(modifier = Modifier.fillMaxSize()) {
-        MoreHeader("Comunidad Ronniepad ♡", onBack)
-        Column(
-            modifier = Modifier.fillMaxSize().padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Image(
-                painter = painterResource(id = skin.portraitRes),
-                contentDescription = "Ronniepad",
-                modifier = Modifier.size(160.dp).clip(RoundedCornerShape(28.dp)),
-                contentScale = ContentScale.Crop
-            )
-            Card(
-                modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = palette.surface),
-                border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.35f))
+        Column(modifier = Modifier.fillMaxSize()) {
+            MoreHeader("Comunidad Ronniepad ♡", onBack)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Ronniepad ♡ — \"A little space for all the things you love.\"",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = palette.primary
-                    )
-                    Text(
-                        text = "Un refugio visual pastel donde coleccionas momentos con Jasper, Johannes, June, Jiwan, Dante y J.T. ♡",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.textPrimary
-                    )
+                Image(
+                    painter = painterResource(id = skin.portraitRes),
+                    contentDescription = "Ronniepad",
+                    modifier = Modifier.size(144.dp).clip(RoundedCornerShape(28.dp)),
+                    contentScale = ContentScale.Crop
+                )
+                Card(
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp),
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = palette.surface),
+                    border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.35f))
+                ) {
+                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = communityState.title,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = palette.primary
+                        )
+                        if (communityState.subtitle.isNotBlank()) {
+                            Text(
+                                text = communityState.subtitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.textPrimary
+                            )
+                        }
+                        if (isCreatorAdmin) {
+                            OutlinedButton(
+                                onClick = { editingHeader = !editingHeader },
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("community_edit_header_button"),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.size(6.dp))
+                                Text(if (editingHeader) "Cerrar edición" else "Editar presentación (Admin)")
+                            }
+                        }
+                        if (isCreatorAdmin && editingHeader) {
+                            OutlinedTextField(
+                                value = draftTitle,
+                                onValueChange = { draftTitle = it.take(80) },
+                                label = { Text("Título") },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = draftSubtitle,
+                                onValueChange = { draftSubtitle = it.take(260) },
+                                label = { Text("Descripción") },
+                                modifier = Modifier.fillMaxWidth(),
+                                minLines = 2
+                            )
+                            Button(
+                                onClick = {
+                                    communityStore.updateHeader(draftTitle, draftSubtitle)
+                                    editingHeader = false
+                                    onShowMessage("Presentación actualizada para todos ♡")
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp).align(Alignment.End),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Text("Guardar")
+                            }
+                        }
+                    }
+                }
+
+                Card(
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp),
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = palette.surface),
+                    border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.25f))
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Redes sociales oficiales",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = palette.primary
+                            )
+                            if (isCreatorAdmin) {
+                                OutlinedButton(
+                                    onClick = { openLinkEditor(null) },
+                                    modifier = Modifier.heightIn(min = 48.dp).testTag("community_add_social_button"),
+                                    shape = RoundedCornerShape(14.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp)
+                                ) {
+                                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.size(4.dp))
+                                    Text("Agregar")
+                                }
+                            }
+                        }
+
+                        if (communityState.links.isEmpty()) {
+                            Text(
+                                text = "Aún no hay redes configuradas.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary
+                            )
+                        } else {
+                            communityState.links.forEach { link ->
+                                val emoji = when (link.platform) {
+                                    "instagram" -> "📸"
+                                    "tiktok" -> "🎵"
+                                    "x" -> "✦"
+                                    "youtube" -> "▶️"
+                                    "discord" -> "💜"
+                                    "web" -> "🌐"
+                                    else -> "🔗"
+                                }
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 52.dp)
+                                        .clickable { openSafeUrl(link) },
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = palette.surfaceVariant,
+                                    border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.2f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Text(emoji, style = MaterialTheme.typography.titleMedium)
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = link.label,
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = palette.textPrimary
+                                            )
+                                            val sub = link.handle.ifBlank { link.url.ifBlank { "Sin enlace aún" } }
+                                            Text(
+                                                text = sub,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = palette.textSecondary
+                                            )
+                                        }
+                                        if (isCreatorAdmin) {
+                                            IconButton(onClick = { openLinkEditor(link) }) {
+                                                Icon(
+                                                    Icons.Filled.Edit,
+                                                    contentDescription = "Editar ${link.label}",
+                                                    tint = palette.primary
+                                                )
+                                            }
+                                            IconButton(onClick = {
+                                                communityStore.deleteLink(link.id)
+                                                onShowMessage("Botón eliminado y sincronizado.")
+                                            }) {
+                                                Icon(
+                                                    Icons.Filled.Delete,
+                                                    contentDescription = "Eliminar ${link.label}",
+                                                    tint = palette.secondary
+                                                )
+                                            }
+                                        } else {
+                                            Icon(
+                                                Icons.Filled.OpenInNew,
+                                                contentDescription = "Abrir ${link.label}",
+                                                tint = palette.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (isCreatorAdmin) {
+                            Spacer(Modifier.height(4.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(communityStore.exportAsJson()))
+                                    onShowMessage("JSON de Comunidad copiado al portapapeles ♡")
+                                },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("community_export_json_button"),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.size(6.dp))
+                                Text("Exportar redes en JSON")
+                            }
+                        }
+                    }
                 }
             }
         }
     }
+
+    if (showLinkDialog && isCreatorAdmin) {
+        val platforms = listOf(
+            "instagram" to "Instagram",
+            "tiktok" to "TikTok",
+            "x" to "X",
+            "youtube" to "YouTube",
+            "discord" to "Discord",
+            "web" to "Web"
+        )
+        AlertDialog(
+            onDismissRequest = { showLinkDialog = false },
+            title = { Text(if (editingLink == null) "Nueva red social" else "Editar red social") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        platforms.forEach { (id, label) ->
+                            FilterChip(
+                                selected = linkPlatform == id,
+                                onClick = {
+                                    linkPlatform = id
+                                    if (linkLabel.isBlank()) linkLabel = label
+                                },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = linkLabel,
+                        onValueChange = { linkLabel = it.take(40) },
+                        label = { Text("Nombre del botón") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = linkHandle,
+                        onValueChange = { linkHandle = it.take(60) },
+                        label = { Text("Usuario o subtítulo (ej. @ronniepad)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = linkUrl,
+                        onValueChange = { linkUrl = it.take(300) },
+                        label = { Text("Enlace https://...") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (linkLabel.isBlank()) {
+                            onShowMessage("Escribe un nombre para el botón.")
+                            return@Button
+                        }
+                        communityStore.saveOrUpdateLink(
+                            editingId = editingLink?.id,
+                            label = linkLabel,
+                            handle = linkHandle,
+                            url = linkUrl,
+                            platform = linkPlatform
+                        )
+                        showLinkDialog = false
+                        onShowMessage("Botón guardado y sincronizado con todos ♡")
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Guardar")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showLinkDialog = false },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Cancelar")
+                }
+            }
+        )
     }
 }

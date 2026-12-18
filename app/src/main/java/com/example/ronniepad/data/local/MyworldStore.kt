@@ -8,6 +8,74 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
+data class ScriptedReplyRule(
+    val id: String = "sr_${UUID.randomUUID().toString().take(8)}",
+    val authorId: String,
+    val authorType: String = "boy", // "boy" | "npc" | "news"
+    val body: String,
+    val triggerType: String = "on_any_reply", // "on_option" | "on_any_reply" | "after_delay"
+    val triggerOptionIndex: Int = -1, // 0, 1, 2 when triggerType == "on_option"
+    val delayMinutes: Long = 0L, // minutes when triggerType == "after_delay"
+    val delayFrom: String = "post", // "post" | "reply"
+    val triggered: Boolean = false
+)
+
+object MyworldScriptedRepliesCodec {
+    fun encode(rules: List<ScriptedReplyRule>): String {
+        val arr = JSONArray()
+        rules.take(12).forEach { r ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", r.id)
+                    put("authorId", r.authorId)
+                    put("authorType", r.authorType)
+                    put("body", r.body.take(400))
+                    put("triggerType", r.triggerType)
+                    put("triggerOptionIndex", r.triggerOptionIndex)
+                    put("delayMinutes", r.delayMinutes.coerceIn(0L, 10080L))
+                    put("delayFrom", if (r.delayFrom == "reply") "reply" else "post")
+                    put("triggered", r.triggered)
+                }
+            )
+        }
+        return arr.toString()
+    }
+
+    fun decode(raw: String?): List<ScriptedReplyRule> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val body = obj.optString("body", "").trim()
+                    if (body.isBlank()) continue
+                    val triggerType = obj.optString("triggerType", "on_any_reply").let {
+                        if (it in setOf("on_option", "on_any_reply", "after_delay")) it else "on_any_reply"
+                    }
+                    add(
+                        ScriptedReplyRule(
+                            id = obj.optString("id", "").ifBlank { "sr_${i}_${body.hashCode()}" },
+                            authorId = obj.optString("authorId", "ronniepad_news").ifBlank { "ronniepad_news" },
+                            authorType = obj.optString("authorType", "boy").let {
+                                if (it in setOf("boy", "npc", "news")) it else "boy"
+                            },
+                            body = body,
+                            triggerType = triggerType,
+                            triggerOptionIndex = obj.optInt("triggerOptionIndex", -1),
+                            delayMinutes = obj.optLong("delayMinutes", 0L).coerceIn(0L, 10080L),
+                            delayFrom = if (obj.optString("delayFrom", "post") == "reply") "reply" else "post",
+                            triggered = obj.optBoolean("triggered", false)
+                        )
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+}
+
 data class MyworldTweet(
     val id: String,
     val authorId: String, // "jasper", "mika", "ronnie", "ronniepad_news", etc.
@@ -26,7 +94,9 @@ data class MyworldTweet(
     val hasReplied: Boolean = false,
     val likedByBoyIds: List<String> = emptyList(), // Boys who automatically liked Ronnie's post
     val isPrivate: Boolean = false,
-    val visibleBoyIds: List<String> = emptyList()
+    val visibleBoyIds: List<String> = emptyList(),
+    val scriptedReplies: List<ScriptedReplyRule> = emptyList(),
+    val repliedAtEpochMs: Long = 0L
 )
 
 object MyworldSeedTweets {
@@ -54,7 +124,26 @@ object MyworldSeedTweets {
                 "Seguro fue pura suerte de programador tsundere 🤭",
                 "Ven a descansar un poco de la pantalla, por favor."
             ),
-            replyAffinities = listOf(20L, 10L, 15L)
+            replyAffinities = listOf(20L, 10L, 15L),
+            scriptedReplies = listOf(
+                ScriptedReplyRule(
+                    id = "sr_jasper_dante_tsundere",
+                    authorId = "dante",
+                    authorType = "boy",
+                    body = "Por fin alguien le dice sus verdades al genio de los bugs 😂👑",
+                    triggerType = "on_option",
+                    triggerOptionIndex = 1
+                ),
+                ScriptedReplyRule(
+                    id = "sr_jasper_johannes_break",
+                    authorId = "johannes",
+                    authorType = "boy",
+                    body = "@jasper dejé galletas recién horneadas en la mesa por si quieres descansar un rato ♡",
+                    triggerType = "after_delay",
+                    delayMinutes = 2L,
+                    delayFrom = "post"
+                )
+            )
         ),
         MyworldTweet(
             id = "tweet_johannes_1",
@@ -69,7 +158,16 @@ object MyworldSeedTweets {
                 "Eres demasiado tierno, te adoro ♡",
                 "Me encantan los dulces que horneas."
             ),
-            replyAffinities = listOf(25L, 20L, 15L)
+            replyAffinities = listOf(25L, 20L, 15L),
+            scriptedReplies = listOf(
+                ScriptedReplyRule(
+                    id = "sr_johannes_mika_recipe",
+                    authorId = "mika",
+                    authorType = "npc",
+                    body = "@johannes ¡Esas patitas de gato se ven adorables! Luego me pasas la receta para la repostería 🍰♡",
+                    triggerType = "on_any_reply"
+                )
+            )
         ),
         MyworldTweet(
             id = "tweet_june_1",
@@ -150,8 +248,10 @@ class MyworldStore(
     private val prefs = context.getSharedPreferences("ronniepad_myworld_${userId.ifBlank { "guest" }}", Context.MODE_PRIVATE)
     private val tweetsKey = "myworld_tweets_json"
     private val customAvatarsKey = "boy_custom_avatars_json"
+    private val customBannersKey = "boy_custom_banners_json"
     private val hiddenGalleryKey = "hidden_gallery_images_set"
     private val boyRelationshipStatusesKey = "boy_relationship_statuses_json"
+    private val ackNotificationsKey = "ack_notifications_set"
 
     private val _tweets = MutableStateFlow(readTweets())
     val tweets: StateFlow<List<MyworldTweet>> = _tweets.asStateFlow()
@@ -159,11 +259,26 @@ class MyworldStore(
     private val _customAvatars = MutableStateFlow(readCustomAvatars())
     val customAvatars: StateFlow<Map<String, String>> = _customAvatars.asStateFlow()
 
+    private val _customBanners = MutableStateFlow(readCustomBanners())
+    val customBanners: StateFlow<Map<String, String>> = _customBanners.asStateFlow()
+
     private val _hiddenGalleryImages = MutableStateFlow(readHiddenGalleryImages())
     val hiddenGalleryImages: StateFlow<Set<String>> = _hiddenGalleryImages.asStateFlow()
 
     private val _boyRelationshipStatuses = MutableStateFlow(readBoyRelationshipStatuses())
     val boyRelationshipStatuses: StateFlow<Map<String, String>> = _boyRelationshipStatuses.asStateFlow()
+
+    private val _acknowledgedNotifications = MutableStateFlow(readAcknowledgedNotifications())
+    val acknowledgedNotifications: StateFlow<Set<String>> = _acknowledgedNotifications.asStateFlow()
+
+    fun reloadFromDisk() {
+        _tweets.value = readTweets()
+        _customAvatars.value = readCustomAvatars()
+        _customBanners.value = readCustomBanners()
+        _hiddenGalleryImages.value = readHiddenGalleryImages()
+        _boyRelationshipStatuses.value = readBoyRelationshipStatuses()
+        _acknowledgedNotifications.value = readAcknowledgedNotifications()
+    }
 
     private fun readTweets(): List<MyworldTweet> {
         val raw = prefs.getString(tweetsKey, null)
@@ -228,7 +343,9 @@ class MyworldStore(
                             hasReplied = obj.optBoolean("hasReplied", false),
                             likedByBoyIds = likedBoys,
                             isPrivate = obj.optBoolean("isPrivate", false),
-                            visibleBoyIds = visibleBoys
+                            visibleBoyIds = visibleBoys,
+                            scriptedReplies = MyworldScriptedRepliesCodec.decode(obj.optString("scriptedRepliesJson", "")),
+                            repliedAtEpochMs = obj.optLong("repliedAtEpochMs", 0L)
                         )
                     )
                 }
@@ -243,6 +360,23 @@ class MyworldStore(
 
     private fun readCustomAvatars(): Map<String, String> {
         val raw = prefs.getString(customAvatarsKey, null) ?: return emptyMap()
+        return try {
+            val obj = JSONObject(raw)
+            val result = mutableMapOf<String, String>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val compId = keys.next()
+                val valStr = obj.optString(compId, "")
+                if (valStr.isNotBlank()) result[compId] = valStr
+            }
+            result
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    private fun readCustomBanners(): Map<String, String> {
+        val raw = prefs.getString(customBannersKey, null) ?: return emptyMap()
         return try {
             val obj = JSONObject(raw)
             val result = mutableMapOf<String, String>()
@@ -318,6 +452,20 @@ class MyworldStore(
         prefs.edit().putString(customAvatarsKey, obj.toString()).apply()
     }
 
+    fun setBoyCustomBanner(companionId: String, bannerValue: String) {
+        if (companionId.isBlank()) return
+        val next = _customBanners.value.toMutableMap()
+        if (bannerValue.isBlank()) {
+            next.remove(companionId)
+        } else {
+            next[companionId] = bannerValue
+        }
+        _customBanners.value = next
+        val obj = JSONObject()
+        next.forEach { (k, v) -> obj.put(k, v) }
+        prefs.edit().putString(customBannersKey, obj.toString()).apply()
+    }
+
     fun toggleGalleryImageHidden(imageFileName: String) {
         val current = _hiddenGalleryImages.value.toMutableSet()
         if (current.contains(imageFileName)) {
@@ -336,6 +484,38 @@ class MyworldStore(
             current.removeAll(allIds.toSet())
         }
         persistHiddenGallery(current)
+    }
+
+    private fun readAcknowledgedNotifications(): Set<String> {
+        val raw = prefs.getString(ackNotificationsKey, null) ?: return emptySet()
+        return try {
+            val arr = JSONArray(raw)
+            buildSet {
+                for (i in 0 until arr.length()) {
+                    val key = arr.optString(i, "")
+                    if (key.isNotBlank()) add(key)
+                }
+            }
+        } catch (_: Exception) {
+            emptySet()
+        }
+    }
+
+    fun toggleNotificationAcknowledged(notificationKey: String): Boolean {
+        if (notificationKey.isBlank()) return false
+        val next = _acknowledgedNotifications.value.toMutableSet()
+        val nowChecked = if (next.contains(notificationKey)) {
+            next.remove(notificationKey)
+            false
+        } else {
+            next.add(notificationKey)
+            true
+        }
+        _acknowledgedNotifications.value = next
+        val arr = JSONArray()
+        next.take(250).forEach { arr.put(it) }
+        prefs.edit().putString(ackNotificationsKey, arr.toString()).apply()
+        return nowChecked
     }
 
     private fun persistHiddenGallery(next: Set<String>) {
@@ -412,11 +592,12 @@ class MyworldStore(
         tag: String,
         images: List<String>,
         replyOptions: List<String> = emptyList(),
-        replyAffinities: List<Long> = emptyList()
-    ) {
+        replyAffinities: List<Long> = emptyList(),
+        scriptedReplies: List<ScriptedReplyRule> = emptyList()
+    ): MyworldTweet? {
         val cleanBody = body.trim().take(1000)
         val cleanTag = tag.trim().removePrefix("#").take(30)
-        if (cleanBody.isBlank() && images.isEmpty()) return
+        if (cleanBody.isBlank() && images.isEmpty()) return null
 
         val created = MyworldTweet(
             id = "tweet_admin_${UUID.randomUUID().toString().take(10)}",
@@ -428,14 +609,62 @@ class MyworldStore(
             createdAtEpochMs = System.currentTimeMillis(),
             likesCount = 25,
             replyOptions = replyOptions,
-            replyAffinities = replyAffinities
+            replyAffinities = replyAffinities,
+            scriptedReplies = scriptedReplies
         )
         persist(listOf(created) + _tweets.value)
+        com.example.ronniepad.data.firebase.RonniepadCloudSyncSignals.notifyGlobalAdminPostCreated(created)
+        return created
     }
 
-    fun replyToBoyTweet(tweetId: String, replyText: String, companionName: String) {
-        val original = _tweets.value.firstOrNull { it.id == tweetId } ?: return
-        if (original.hasReplied) return
+    /**
+     * Merges official global Admin posts into the local feed while preserving
+     * each player's personal likes, bookmarks, pin state, replies, and triggered scripted rules.
+     */
+    fun mergeGlobalAdminPosts(globalPosts: List<MyworldTweet>) {
+        if (globalPosts.isEmpty()) return
+        val existingById = _tweets.value.associateBy { it.id }
+        val toAdd = mutableListOf<MyworldTweet>()
+        val updatedMap = existingById.toMutableMap()
+        globalPosts.forEach { gp ->
+            val local = existingById[gp.id]
+            if (local == null) {
+                toAdd += gp
+            } else {
+                val triggeredRuleIds = local.scriptedReplies.filter { it.triggered }.map { it.id }.toSet()
+                val mergedRules = if (gp.scriptedReplies.isNotEmpty()) {
+                    gp.scriptedReplies.map { rule ->
+                        if (rule.id in triggeredRuleIds) rule.copy(triggered = true) else rule
+                    }
+                } else {
+                    local.scriptedReplies
+                }
+                updatedMap[gp.id] = local.copy(
+                    authorId = gp.authorId,
+                    authorType = gp.authorType,
+                    body = gp.body,
+                    imageFileNames = gp.imageFileNames,
+                    tag = gp.tag,
+                    replyOptions = gp.replyOptions,
+                    replyAffinities = gp.replyAffinities,
+                    scriptedReplies = mergedRules
+                )
+            }
+        }
+        val merged = (toAdd + _tweets.value.map { updatedMap[it.id] ?: it })
+        if (toAdd.isNotEmpty() || merged != _tweets.value) {
+            persist(merged)
+        }
+    }
+
+    fun replyToBoyTweet(
+        tweetId: String,
+        replyText: String,
+        companionName: String,
+        chosenOptionIndex: Int = -1
+    ): List<String> {
+        val original = _tweets.value.firstOrNull { it.id == tweetId } ?: return emptyList()
+        if (original.hasReplied) return emptyList()
 
         val currentTime = System.currentTimeMillis()
         val ronnieReplyId = "reply_ronnie_${UUID.randomUUID().toString().take(8)}"
@@ -470,9 +699,90 @@ class MyworldStore(
             likedByRonnie = true
         )
 
-        val updatedOriginal = original.copy(hasReplied = true)
+        val spawnedScripted = mutableListOf<MyworldTweet>()
+        val triggeredAuthors = mutableListOf<String>()
+        val updatedRules = original.scriptedReplies.mapIndexed { idx, rule ->
+            val shouldFire = !rule.triggered && when (rule.triggerType) {
+                "on_any_reply" -> true
+                "on_option" -> chosenOptionIndex >= 0 && rule.triggerOptionIndex == chosenOptionIndex
+                else -> false
+            }
+            if (shouldFire) {
+                spawnedScripted += MyworldTweet(
+                    id = "reply_scr_${original.id.take(12)}_${rule.id.take(12)}",
+                    authorId = rule.authorId,
+                    authorType = rule.authorType,
+                    body = rule.body,
+                    createdAtEpochMs = currentTime + (idx * 50L),
+                    replyToTweetId = original.id,
+                    likesCount = (8..24).random()
+                )
+                triggeredAuthors += rule.authorId
+                rule.copy(triggered = true)
+            } else {
+                rule
+            }
+        }
+
+        val updatedOriginal = original.copy(
+            hasReplied = true,
+            repliedAtEpochMs = currentTime,
+            scriptedReplies = updatedRules
+        )
         val nextList = _tweets.value.map { if (it.id == tweetId) updatedOriginal else it }
-        persist(listOf(boyReplyTweet, ronnieReplyTweet) + nextList)
+        persist(spawnedScripted + listOf(boyReplyTweet, ronnieReplyTweet) + nextList)
+        return triggeredAuthors.distinct()
+    }
+
+    /**
+     * Checks all posts for scripted "after_delay" character/NPC replies whose timer has elapsed,
+     * publishing each as an individual tweet linked in the parent post's thread.
+     */
+    fun evaluateTimeTriggeredReplies(nowEpochMs: Long = System.currentTimeMillis()): Int {
+        val currentList = _tweets.value
+        val existingIds = currentList.map { it.id }.toSet()
+        val spawned = mutableListOf<MyworldTweet>()
+        var changed = false
+
+        val updatedList = currentList.map { tweet ->
+            if (tweet.scriptedReplies.none { !it.triggered && it.triggerType == "after_delay" }) {
+                return@map tweet
+            }
+            var tweetChanged = false
+            val newRules = tweet.scriptedReplies.mapIndexed { idx, rule ->
+                if (rule.triggered || rule.triggerType != "after_delay") return@mapIndexed rule
+                val baseTime = when (rule.delayFrom) {
+                    "reply" -> if (tweet.hasReplied && tweet.repliedAtEpochMs > 0L) tweet.repliedAtEpochMs else return@mapIndexed rule
+                    else -> tweet.createdAtEpochMs
+                }
+                val dueAt = baseTime + (rule.delayMinutes.coerceAtLeast(0L) * 60_000L)
+                if (nowEpochMs >= dueAt) {
+                    val replyId = "reply_scr_${tweet.id.take(12)}_${rule.id.take(12)}"
+                    if (replyId !in existingIds && spawned.none { it.id == replyId }) {
+                        spawned += MyworldTweet(
+                            id = replyId,
+                            authorId = rule.authorId,
+                            authorType = rule.authorType,
+                            body = rule.body,
+                            createdAtEpochMs = (dueAt + (idx * 50L)).coerceAtMost(nowEpochMs),
+                            replyToTweetId = tweet.id,
+                            likesCount = (10..28).random()
+                        )
+                    }
+                    tweetChanged = true
+                    changed = true
+                    rule.copy(triggered = true)
+                } else {
+                    rule
+                }
+            }
+            if (tweetChanged) tweet.copy(scriptedReplies = newRules) else tweet
+        }
+
+        if (changed) {
+            persist(spawned + updatedList)
+        }
+        return spawned.size
     }
 
     fun toggleLike(tweetId: String) {
@@ -497,6 +807,9 @@ class MyworldStore(
         val next = _tweets.value.filterNot { it.id == tweetId }
         if (next.size != _tweets.value.size) {
             persist(next)
+            if (tweetId.startsWith("tweet_admin_")) {
+                com.example.ronniepad.data.firebase.RonniepadCloudSyncSignals.notifyGlobalAdminPostDeleted(tweetId)
+            }
         }
     }
 
@@ -535,6 +848,8 @@ class MyworldStore(
                     put("likedByBoyIds", JSONArray(t.likedByBoyIds))
                     put("isPrivate", t.isPrivate)
                     put("visibleBoyIds", JSONArray(t.visibleBoyIds))
+                    put("scriptedRepliesJson", MyworldScriptedRepliesCodec.encode(t.scriptedReplies))
+                    put("repliedAtEpochMs", t.repliedAtEpochMs)
                 }
             )
         }

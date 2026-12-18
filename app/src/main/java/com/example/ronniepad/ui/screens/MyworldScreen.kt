@@ -37,9 +37,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -71,15 +73,19 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -102,6 +108,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.ronniepad.R
@@ -110,9 +117,13 @@ import com.example.ronniepad.data.catalog.CustomizationCatalog
 import com.example.ronniepad.data.local.ProfileMediaStorage
 import com.example.ronniepad.data.local.ProfilePostsRules
 import com.example.ronniepad.data.local.ProfileTwitterPost
+import com.example.ronniepad.data.local.ScriptedReplyRule
+import com.example.ronniepad.data.local.CalendarRemindersState
+import com.example.ronniepad.data.local.CycleTrackerState
 import com.example.ronniepad.data.local.MyworldTweet
 import com.example.ronniepad.model.CompanionInfo
 import com.example.ronniepad.model.CompanionProgressDoc
+import com.example.ronniepad.model.LoveOrderDoc
 import com.example.ronniepad.model.NpcInfo
 import com.example.ronniepad.model.UserStateDoc
 import com.example.ronniepad.ui.components.RonniepadActionButton
@@ -147,6 +158,33 @@ internal fun resolveBoyAvatar(
     }
 }
 
+internal fun resolveBoyBanner(
+    context: Context,
+    companion: CompanionInfo,
+    customBannerVal: String?
+): Pair<ImageBitmap?, Int> {
+    val defaultRes = companion.bannerRes ?: R.drawable.img_jasper_banner
+    if (customBannerVal.isNullOrBlank() || customBannerVal == "preset:default") {
+        return null to defaultRes
+    }
+    if (customBannerVal.startsWith("cg:")) {
+        val key = customBannerVal.removePrefix("cg:")
+        val res = when (key) {
+            "room" -> R.drawable.img_my_room_scene
+            "study" -> companion.studyRes ?: R.drawable.img_pomodoro_desk
+            "vn" -> companion.vnPortraitRes
+            "beloved" -> companion.trueCgRes ?: R.drawable.img_cg_jasper_beloved
+            else -> {
+                val boyId = key.removeSuffix("_true_cg")
+                CompanionsCatalog.byId(boyId).trueCgRes ?: R.drawable.img_cg_jasper_beloved
+            }
+        }
+        return null to res
+    }
+    val bmp = ProfileMediaStorage.loadLocalBitmap(context, customBannerVal)
+    return if (bmp != null) bmp to 0 else null to defaultRes
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MyworldScreen(
@@ -155,20 +193,38 @@ fun MyworldScreen(
     tweets: List<MyworldTweet>,
     profilePosts: List<ProfileTwitterPost>,
     customAvatars: Map<String, String>,
+    customBanners: Map<String, String> = emptyMap(),
     hiddenGalleryImages: Set<String> = emptySet(),
     boyCustomStatuses: Map<String, String> = emptyMap(),
+    orders: List<LoveOrderDoc> = emptyList(),
+    calendarState: CalendarRemindersState = CalendarRemindersState(),
+    cycleState: CycleTrackerState = CycleTrackerState(),
+    acknowledgedNotificationIds: Set<String> = emptySet(),
+    onToggleNotificationAck: (String) -> Unit = {},
+    onOpenStoryRoute: (String) -> Unit = {},
     onToggleHideGalleryItem: (String) -> Unit = {},
     onSetAllGalleryHidden: ((List<String>, Boolean) -> Unit)? = null,
     isCreatorAdmin: Boolean,
     onPublishPost: (body: String, tag: String, images: List<String>, isPrivate: Boolean, visibleBoyIds: List<String>) -> Unit,
     onUpdatePost: (tweetId: String, body: String, tag: String, images: List<String>) -> Unit = { _, _, _, _ -> },
-    onAdminPublish: (authorId: String, authorType: String, body: String, tag: String, images: List<String>, replyOptions: List<String>, replyAffinities: List<Long>) -> Unit,
-    onReplyToBoy: (tweetId: String, replyText: String, companionName: String, companionId: String, affinityGain: Long) -> Unit,
+    onAdminPublish: (
+        authorId: String,
+        authorType: String,
+        body: String,
+        tag: String,
+        images: List<String>,
+        replyOptions: List<String>,
+        replyAffinities: List<Long>,
+        scriptedReplies: List<ScriptedReplyRule>
+    ) -> Unit,
+    onReplyToBoy: (tweetId: String, replyText: String, companionName: String, companionId: String, affinityGain: Long, chosenOptionIndex: Int) -> Unit,
+    onEvaluateTimeTriggers: () -> Unit = {},
     onToggleLike: (String) -> Unit,
     onToggleBookmark: (String) -> Unit,
     onTogglePin: (String) -> Unit,
     onDeleteTweet: (String) -> Unit,
     onSetBoyAvatar: (companionId: String, avatarValue: String) -> Unit,
+    onSetBoyBanner: (companionId: String, bannerValue: String) -> Unit = { _, _ -> },
     onSelectTheme: (String) -> Unit,
     onSelectBoyThemeAccent: (String) -> Unit,
     onSelectRonnieSkin: (String) -> Unit,
@@ -200,8 +256,16 @@ fun MyworldScreen(
     var tabIndex by remember { mutableIntStateOf(0) } // 0: Para ti, 1: Chicos y NPCs, 2: Guardados, 3: Mi Perfil
     var showComposer by remember { mutableStateOf(false) }
     var showAdminDialog by remember { mutableStateOf(false) }
-    var showEditUsernameDialog by remember { mutableStateOf(false) }
     var viewingAuthorProfile by remember { mutableStateOf<String?>(null) }
+    var viewingThreadTweetId by remember { mutableStateOf<String?>(null) }
+
+    // Evaluate time-delayed scripted character/NPC replies on open and every 30s
+    LaunchedEffect(Unit) {
+        while (true) {
+            onEvaluateTimeTriggers()
+            delay(30_000L)
+        }
+    }
 
     val maxPosts = ProfilePostsRules.maxPostsForLevel(user.playerLevel)
     val canCreateMorePosts = profilePosts.size < maxPosts
@@ -216,166 +280,203 @@ fun MyworldScreen(
 
     RonniepadPatternBackground {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Myworld Top Header Bar
+            // Myworld Top Header Bar (Facebook / Twitter social style)
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = palette.surface,
-                border = BorderStroke(1.dp, palette.border)
+                tonalElevation = 1.dp
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = palette.primary.copy(alpha = 0.15f),
-                            modifier = Modifier.size(36.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
+                            Surface(
+                                shape = CircleShape,
+                                color = palette.primary.copy(alpha = 0.14f),
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Filled.AutoAwesome,
+                                        contentDescription = "Logo de Myworld",
+                                        tint = palette.primary,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                }
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "MYWORLD",
+                                    style = MaterialTheme.typography.titleLarge.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = 1.sp
+                                    ),
+                                    color = palette.textPrimary,
+                                    maxLines = 1
+                                )
                                 Icon(
-                                    imageVector = Icons.Filled.AutoAwesome,
+                                    imageVector = Icons.Filled.Favorite,
                                     contentDescription = null,
                                     tint = palette.primary,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
-                        Column {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (isCreatorAdmin) {
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = palette.primary.copy(alpha = 0.12f),
+                                    border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.65f)),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable { showAdminDialog = true }
+                                        .testTag("myworld_admin_button")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.AdminPanelSettings,
+                                            contentDescription = "Admin Studio",
+                                            tint = palette.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = "Admin",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = palette.primary
+                                        )
+                                    }
+                                }
+                            }
+
+                            Button(
+                                onClick = {
+                                    if (canCreateMorePosts) {
+                                        showComposer = true
+                                    } else {
+                                        onShowMessage("Límite de $maxPosts posts alcanzado. Sube al nivel ${user.playerLevel + 1} para desbloquear +5 posts ♡")
+                                    }
+                                },
+                                shape = RoundedCornerShape(999.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (canCreateMorePosts) palette.primary else palette.border
+                                ),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("myworld_compose_button")
+                            ) {
+                                Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(5.dp))
                                 Text(
-                                    text = "Myworld",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = palette.textPrimary
+                                    text = if (canCreateMorePosts) "Postear" else "${profilePosts.size}/$maxPosts",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    maxLines = 1
                                 )
-                                Text(
-                                    text = " ♡",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            }
+                        }
+                    }
+
+                    // Clean Twitter/X-style Navigation Tabs
+                    TabRow(
+                        selectedTabIndex = tabIndex,
+                        containerColor = palette.surface,
+                        contentColor = palette.primary,
+                        indicator = { tabPositions ->
+                            if (tabIndex in tabPositions.indices) {
+                                TabRowDefaults.SecondaryIndicator(
+                                    modifier = Modifier.tabIndicatorOffset(tabPositions[tabIndex]),
+                                    height = 3.dp,
                                     color = palette.primary
                                 )
                             }
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = palette.surfaceVariant,
-                                border = BorderStroke(1.dp, palette.border),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { showEditUsernameDialog = true }
-                                    .testTag("myworld_header_edit_username")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = "@${user.username}",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = palette.primary
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Filled.Edit,
-                                        contentDescription = "Editar usuario de Myworld",
-                                        tint = palette.primary,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                }
-                            }
+                        },
+                        divider = {
+                            HorizontalDivider(color = palette.border.copy(alpha = 0.7f))
                         }
-                    }
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (isCreatorAdmin) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = palette.primary.copy(alpha = 0.15f),
-                                border = BorderStroke(1.dp, palette.primary),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { showAdminDialog = true }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Filled.AdminPanelSettings,
-                                        contentDescription = "Admin Studio",
-                                        tint = palette.primary,
-                                        modifier = Modifier.size(16.dp)
+                        Tab(
+                            selected = tabIndex == 0,
+                            onClick = { tabIndex = 0 },
+                            selectedContentColor = palette.textPrimary,
+                            unselectedContentColor = palette.textSecondary,
+                            text = {
+                                Text(
+                                    "Para ti",
+                                    maxLines = 1,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = if (tabIndex == 0) FontWeight.Bold else FontWeight.Medium
                                     )
-                                    Text(
-                                        text = "Admin",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = palette.primary
-                                    )
-                                }
+                                )
                             }
-                        }
-
-                        Button(
-                            onClick = {
-                                if (canCreateMorePosts) {
-                                    showComposer = true
-                                } else {
-                                    onShowMessage("Límite de $maxPosts posts alcanzado. Sube al nivel ${user.playerLevel + 1} para desbloquear +5 posts ♡")
-                                }
-                            },
-                            shape = RoundedCornerShape(16.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (canCreateMorePosts) palette.primary else palette.border
-                            ),
-                            modifier = Modifier.heightIn(min = 48.dp)
-                        ) {
-                            Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = if (canCreateMorePosts) "Postear" else "${profilePosts.size}/$maxPosts",
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                        }
+                        )
+                        Tab(
+                            selected = tabIndex == 1,
+                            onClick = { tabIndex = 1 },
+                            selectedContentColor = palette.textPrimary,
+                            unselectedContentColor = palette.textSecondary,
+                            text = {
+                                Text(
+                                    "Chicos",
+                                    maxLines = 1,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = if (tabIndex == 1) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                )
+                            }
+                        )
+                        Tab(
+                            selected = tabIndex == 2,
+                            onClick = { tabIndex = 2 },
+                            selectedContentColor = palette.textPrimary,
+                            unselectedContentColor = palette.textSecondary,
+                            text = {
+                                Text(
+                                    "Guardados",
+                                    maxLines = 1,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = if (tabIndex == 2) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                )
+                            }
+                        )
+                        Tab(
+                            selected = tabIndex == 3,
+                            onClick = { tabIndex = 3 },
+                            selectedContentColor = palette.textPrimary,
+                            unselectedContentColor = palette.textSecondary,
+                            text = {
+                                Text(
+                                    "Perfil",
+                                    maxLines = 1,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = if (tabIndex == 3) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                )
+                            }
+                        )
                     }
                 }
-            }
-
-            // Navigation Tabs (Para ti, Chicos y NPCs, Guardados, Mi Perfil)
-            TabRow(
-                selectedTabIndex = tabIndex,
-                containerColor = palette.surfaceVariant.copy(alpha = 0.4f),
-                contentColor = palette.primary
-            ) {
-                Tab(
-                    selected = tabIndex == 0,
-                    onClick = { tabIndex = 0 },
-                    text = { Text("Para ti") }
-                )
-                Tab(
-                    selected = tabIndex == 1,
-                    onClick = { tabIndex = 1 },
-                    text = { Text("Chicos y NPCs") }
-                )
-                Tab(
-                    selected = tabIndex == 2,
-                    onClick = { tabIndex = 2 },
-                    text = { Text("Guardados") }
-                )
-                Tab(
-                    selected = tabIndex == 3,
-                    onClick = { tabIndex = 3 },
-                    text = { Text("Mi Perfil") }
-                )
             }
 
             if (tabIndex == 3) {
@@ -419,16 +520,68 @@ fun MyworldScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    if (tabIndex == 0) {
+                        item(key = "inline_composer_strip") {
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = 680.dp)
+                                    .clickable {
+                                        if (canCreateMorePosts) {
+                                            showComposer = true
+                                        } else {
+                                            onShowMessage("Límite de $maxPosts posts alcanzado. Sube al nivel ${user.playerLevel + 1} para desbloquear +5 posts ♡")
+                                        }
+                                    }
+                                    .testTag("myworld_inline_composer"),
+                                color = palette.surface
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        ProfileAvatarImage(user = user, size = 40.dp, borderColor = palette.primary)
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = palette.surfaceVariant.copy(alpha = 0.7f),
+                                            border = BorderStroke(1.dp, palette.border),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(
+                                                text = "¿Qué está pasando hoy?",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = palette.textSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                                            )
+                                        }
+                                        Icon(
+                                            imageVector = Icons.Filled.AddPhotoAlternate,
+                                            contentDescription = "Publicar con foto",
+                                            tint = palette.primary,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                    HorizontalDivider(color = palette.border.copy(alpha = 0.75f))
+                                }
+                            }
+                        }
+                    }
+
                     if (filteredTweets.isEmpty()) {
                         item {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(18.dp),
-                                colors = CardDefaults.cardColors(containerColor = palette.surface),
-                                border = BorderStroke(1.dp, palette.border)
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = 680.dp),
+                                color = palette.surface
                             ) {
                                 Text(
                                     text = "No hay publicaciones en esta sección.",
@@ -437,25 +590,30 @@ fun MyworldScreen(
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(24.dp)
+                                        .padding(horizontal = 24.dp, vertical = 32.dp)
                                 )
                             }
                         }
                     } else {
                         items(filteredTweets, key = { it.id }) { tweet ->
+                            val replyCount = remember(tweets, tweet.id) {
+                                countThreadDescendants(tweets, tweet.id)
+                            }
                             MyworldTweetCard(
                                 tweet = tweet,
+                                replyCount = replyCount,
                                 user = user,
                                 companionsProgress = companionsProgress,
                                 customAvatars = customAvatars,
+                                onOpenThread = { viewingThreadTweetId = tweet.id },
                                 onAuthorClick = { authorId -> viewingAuthorProfile = authorId },
                                 onToggleLike = { onToggleLike(tweet.id) },
                                 onToggleBookmark = { onToggleBookmark(tweet.id) },
                                 onTogglePin = { onTogglePin(tweet.id) },
                                 onDelete = { onDeleteTweet(tweet.id) },
-                                onReply = { text, affinity ->
+                                onReply = { text, affinity, optIdx ->
                                     val boyName = CompanionsCatalog.byId(tweet.authorId).name
-                                    onReplyToBoy(tweet.id, text, boyName, tweet.authorId, affinity)
+                                    onReplyToBoy(tweet.id, text, boyName, tweet.authorId, affinity, optIdx)
                                 }
                             )
                         }
@@ -482,23 +640,36 @@ fun MyworldScreen(
     if (showAdminDialog && isCreatorAdmin) {
         MyworldAdminStudioDialog(
             onDismiss = { showAdminDialog = false },
-            onPublish = { authorId, authorType, body, tag, images, replyOptions, replyAffinities ->
-                onAdminPublish(authorId, authorType, body, tag, images, replyOptions, replyAffinities)
+            onPublish = { authorId, authorType, body, tag, images, replyOptions, replyAffinities, scriptedReplies ->
+                onAdminPublish(authorId, authorType, body, tag, images, replyOptions, replyAffinities, scriptedReplies)
                 showAdminDialog = false
             }
         )
     }
 
-    if (showEditUsernameDialog) {
-        EditMyworldUsernameDialog(
-            currentUsername = user.username,
-            currentDisplayName = user.displayName,
-            onDismiss = { showEditUsernameDialog = false },
-            onSave = { newUsername ->
-                onUpdateUsername(newUsername)
-                showEditUsernameDialog = false
-            }
-        )
+    val threadAnchorId = viewingThreadTweetId
+    if (threadAnchorId != null) {
+        val threadData = remember(tweets, threadAnchorId) {
+            computeMyworldThread(tweets, threadAnchorId)
+        }
+        if (threadData != null) {
+            MyworldThreadDialog(
+                thread = threadData,
+                user = user,
+                companionsProgress = companionsProgress,
+                customAvatars = customAvatars,
+                onAuthorClick = { authorId ->
+                    viewingThreadTweetId = null
+                    viewingAuthorProfile = authorId
+                },
+                onToggleLike = onToggleLike,
+                onToggleBookmark = onToggleBookmark,
+                onReply = onReplyToBoy,
+                onDismiss = { viewingThreadTweetId = null }
+            )
+        } else {
+            viewingThreadTweetId = null
+        }
     }
 
     val authorToView = viewingAuthorProfile
@@ -508,16 +679,24 @@ fun MyworldScreen(
             user = user,
             companionsProgress = companionsProgress,
             customAvatars = customAvatars,
+            customBanners = customBanners,
             boyCustomStatuses = boyCustomStatuses,
+            orders = orders,
+            tweets = tweets,
+            calendarState = calendarState,
+            cycleState = cycleState,
+            acknowledgedNotificationIds = acknowledgedNotificationIds,
+            onToggleNotificationAck = onToggleNotificationAck,
+            onOpenStoryRoute = { compId ->
+                viewingAuthorProfile = null
+                onOpenStoryRoute(compId)
+            },
             onSetBoyAvatar = onSetBoyAvatar,
+            onSetBoyBanner = onSetBoyBanner,
             onSwitchAuthorProfile = { nextAuthorId -> viewingAuthorProfile = nextAuthorId },
             onOpenMyProfile = {
                 viewingAuthorProfile = null
                 tabIndex = 3
-            },
-            onEditUsernameClick = {
-                viewingAuthorProfile = null
-                showEditUsernameDialog = true
             },
             onDismiss = { viewingAuthorProfile = null }
         )
@@ -534,15 +713,17 @@ private data class AuthorDisplay(
 @Composable
 private fun MyworldTweetCard(
     tweet: MyworldTweet,
+    replyCount: Int = 0,
     user: UserStateDoc,
     companionsProgress: Map<String, CompanionProgressDoc>,
     customAvatars: Map<String, String>,
+    onOpenThread: () -> Unit = {},
     onAuthorClick: (String) -> Unit,
     onToggleLike: () -> Unit,
     onToggleBookmark: () -> Unit,
     onTogglePin: () -> Unit,
     onDelete: () -> Unit,
-    onReply: (String, Long) -> Unit
+    onReply: (String, Long, Int) -> Unit
 ) {
     val palette = LocalRonniepadPalette.current
     val context = LocalContext.current
@@ -588,23 +769,21 @@ private fun MyworldTweetCard(
     val canCustomReply = affinityLevel >= 5L
     val timeLabel = formatRelativeTime(tweet.createdAtEpochMs)
 
-    Card(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .widthIn(max = 680.dp)
+            .clickable(onClick = onOpenThread)
             .testTag("myworld_tweet_${tweet.id}"),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = palette.surface),
-        border = BorderStroke(
-            width = if (tweet.isPinned) 1.5.dp else 1.dp,
-            color = if (tweet.isPinned) palette.primary.copy(alpha = 0.5f) else palette.border
-        )
+        color = if (tweet.isPinned) palette.primary.copy(alpha = 0.045f) else palette.surface
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
             if (tweet.isPinned) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -711,14 +890,17 @@ private fun MyworldTweetCard(
                     if (tweet.replyToTweetId != null) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = palette.surfaceVariant,
-                            border = BorderStroke(1.dp, palette.border)
+                            color = palette.primary.copy(alpha = 0.09f),
+                            border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.25f)),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onOpenThread)
                         ) {
                             Text(
-                                text = "↩ Respuesta en el feed",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.textSecondary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                text = "↩ Respuesta en hilo · Toca para ver conversación",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = palette.primary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                         }
                     }
@@ -772,31 +954,19 @@ private fun MyworldTweetCard(
                             tweet.replyOptions.forEachIndexed { idx, opt ->
                                 val gain = tweet.replyAffinities.getOrNull(idx) ?: 15L
                                 OutlinedButton(
-                                    onClick = { onReply(opt, gain) },
+                                    onClick = { onReply(opt, gain, idx) },
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(min = 40.dp),
+                                        .heightIn(min = 48.dp),
                                     shape = RoundedCornerShape(12.dp),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        horizontalArrangement = Arrangement.Start,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(opt, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                                        Spacer(Modifier.width(6.dp))
-                                        Surface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = palette.primary.copy(alpha = 0.15f)
-                                        ) {
-                                            Text(
-                                                text = "+$gain Af. ♡",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = palette.primary,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                            )
-                                        }
                                     }
                                 }
                             }
@@ -828,7 +998,7 @@ private fun MyworldTweetCard(
                                     Button(
                                         onClick = {
                                             if (customReplyInput.isNotBlank()) {
-                                                onReply(customReplyInput.trim(), 25L)
+                                                onReply(customReplyInput.trim(), 25L, -1)
                                                 customReplyInput = ""
                                                 showCustomReplyField = false
                                             }
@@ -899,14 +1069,35 @@ private fun MyworldTweetCard(
                         }
                     }
 
-                    // Footer actions row (Like & Bookmark)
+                    // Footer actions row (Thread, Repeat, Like & Bookmark)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(18.dp)
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
+                        Row(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onOpenThread)
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ChatBubbleOutline,
+                                contentDescription = "Ver hilo",
+                                tint = if (replyCount > 0) palette.primary else palette.textSecondary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = if (replyCount > 0) "$replyCount" else "Hilo",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (replyCount > 0) palette.primary else palette.textSecondary
+                            )
+                        }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -952,6 +1143,8 @@ private fun MyworldTweetCard(
                     }
                 }
             }
+            }
+            HorizontalDivider(color = palette.border.copy(alpha = 0.7f))
         }
     }
 }
@@ -962,11 +1155,19 @@ private fun AuthorProfileModalDialog(
     user: UserStateDoc,
     companionsProgress: Map<String, CompanionProgressDoc>,
     customAvatars: Map<String, String>,
+    customBanners: Map<String, String> = emptyMap(),
     boyCustomStatuses: Map<String, String> = emptyMap(),
+    orders: List<LoveOrderDoc> = emptyList(),
+    tweets: List<MyworldTweet> = emptyList(),
+    calendarState: CalendarRemindersState = CalendarRemindersState(),
+    cycleState: CycleTrackerState = CycleTrackerState(),
+    acknowledgedNotificationIds: Set<String> = emptySet(),
+    onToggleNotificationAck: (String) -> Unit = {},
+    onOpenStoryRoute: (String) -> Unit = {},
     onSetBoyAvatar: (String, String) -> Unit,
+    onSetBoyBanner: (String, String) -> Unit = { _, _ -> },
     onSwitchAuthorProfile: (String) -> Unit = {},
     onOpenMyProfile: () -> Unit = {},
-    onEditUsernameClick: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val palette = LocalRonniepadPalette.current
@@ -976,6 +1177,7 @@ private fun AuthorProfileModalDialog(
     val npc = CompanionsCatalog.npcById(authorId)
     val progress = companionsProgress[authorId] ?: CompanionProgressDoc(companionId = authorId)
     val canSuggestAvatar = progress.affinityLevel >= 2L
+    val canSuggestBanner = progress.affinityLevel > 7L
     val headerHandle = if (isRonnie) user.username else authorId
 
     val avatarPicker = rememberLauncherForActivityResult(
@@ -985,6 +1187,17 @@ private fun AuthorProfileModalDialog(
             val saved = ProfileMediaStorage.copyPickerUriToInternal(context, uri, "boy_avatar_${comp.id}")
             if (saved != null) {
                 onSetBoyAvatar(comp.id, saved)
+            }
+        }
+    }
+
+    val bannerPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null && comp != null) {
+            val saved = ProfileMediaStorage.copyPickerUriToInternal(context, uri, "boy_banner_${comp.id}")
+            if (saved != null) {
+                onSetBoyBanner(comp.id, saved)
             }
         }
     }
@@ -1035,46 +1248,60 @@ private fun AuthorProfileModalDialog(
                         colors = CardDefaults.cardColors(containerColor = palette.surface),
                         border = BorderStroke(1.dp, palette.primary)
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(18.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            ProfileAvatarImage(user = user, size = 96.dp, borderColor = palette.primary)
-                            Text(
-                                text = user.displayName,
-                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                                color = palette.primary
-                            )
-                            Text(
-                                text = "@${user.username} • Nv.${user.playerLevel}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = palette.textSecondary
-                            )
-                            if (user.bioStatus.isNotBlank()) {
-                                Text(
-                                    text = user.bioStatus,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = palette.textPrimary,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(166.dp)
                             ) {
-                                OutlinedButton(
-                                    onClick = onEditUsernameClick,
-                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                    shape = RoundedCornerShape(14.dp)
+                                ProfileBannerImage(
+                                    user = user,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(122.dp)
+                                        .align(Alignment.TopCenter)
+                                )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = palette.surface,
+                                    shadowElevation = 3.dp,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .size(96.dp)
                                 ) {
-                                    Text("Editar @usuario", textAlign = TextAlign.Center)
+                                    Box(contentAlignment = Alignment.Center) {
+                                        ProfileAvatarImage(user = user, size = 88.dp, borderColor = palette.primary)
+                                    }
+                                }
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 18.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = user.displayName,
+                                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = palette.primary
+                                )
+                                Text(
+                                    text = "@${user.username} • Nv.${user.playerLevel}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = palette.textSecondary
+                                )
+                                if (user.bioStatus.isNotBlank()) {
+                                    Text(
+                                        text = user.bioStatus,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = palette.textPrimary,
+                                        textAlign = TextAlign.Center
+                                    )
                                 }
                                 Button(
                                     onClick = onOpenMyProfile,
-                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                                     shape = RoundedCornerShape(14.dp)
                                 ) {
                                     Text("Ir a Mi Perfil", textAlign = TextAlign.Center)
@@ -1087,6 +1314,10 @@ private fun AuthorProfileModalDialog(
                     val (resolvedBmp, resolvedRes) = remember(customAv, comp) {
                         resolveBoyAvatar(context, comp, customAv)
                     }
+                    val customBanner = customBanners[comp.id]
+                    val (bannerBmp, bannerResId) = remember(customBanner, comp) {
+                        resolveBoyBanner(context, comp, customBanner)
+                    }
 
                     val compAccent = comp.effectiveColor()
                     Card(
@@ -1095,28 +1326,72 @@ private fun AuthorProfileModalDialog(
                         colors = CardDefaults.cardColors(containerColor = palette.surface),
                         border = BorderStroke(1.dp, compAccent)
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(18.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = compAccent.copy(alpha = 0.2f),
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            // Cover banner predeterminado (o recomendado) + avatar superpuesto
+                            Box(
                                 modifier = Modifier
-                                    .size(96.dp)
-                                    .border(3.dp, compAccent, CircleShape)
+                                    .fillMaxWidth()
+                                    .height(170.dp)
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    if (resolvedBmp != null) {
-                                        Image(bitmap = resolvedBmp, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                    } else if (resolvedRes > 0) {
-                                        Image(painter = painterResource(id = resolvedRes), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(126.dp)
+                                        .align(Alignment.TopCenter)
+                                        .background(compAccent.copy(alpha = 0.22f))
+                                ) {
+                                    if (bannerBmp != null) {
+                                        Image(
+                                            bitmap = bannerBmp,
+                                            contentDescription = "Banner de ${comp.name}",
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    } else if (bannerResId > 0) {
+                                        Image(
+                                            painter = painterResource(id = bannerResId),
+                                            contentDescription = "Banner de ${comp.name}",
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    }
+                                }
+
+                                Surface(
+                                    shape = CircleShape,
+                                    color = palette.surface,
+                                    shadowElevation = 3.dp,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .size(96.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = compAccent.copy(alpha = 0.2f),
+                                            modifier = Modifier
+                                                .size(88.dp)
+                                                .border(3.dp, compAccent, CircleShape)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                if (resolvedBmp != null) {
+                                                    Image(bitmap = resolvedBmp, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                                } else if (resolvedRes > 0) {
+                                                    Image(painter = painterResource(id = resolvedRes), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
+
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 18.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
 
                             Text(
                                 text = comp.name,
@@ -1135,20 +1410,7 @@ private fun AuthorProfileModalDialog(
                                 textAlign = TextAlign.Center
                             )
 
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = palette.surfaceVariant,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    horizontalArrangement = Arrangement.SpaceEvenly
-                                ) {
-                                    Text("Afinidad: Nv.${progress.affinityLevel}", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = palette.textPrimary)
-                                    Text(if (progress.trueRouteCompleted) "Ruta Completada ♡" else "Ruta en curso", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = compAccent)
-                                }
-                            }
-
+                            // 1. Situación sentimental arriba junto a los detalles del perfil
                             BoyRelationshipStatusBar(
                                 companion = comp,
                                 progress = progress,
@@ -1156,6 +1418,84 @@ private fun AuthorProfileModalDialog(
                                 boyCustomStatuses = boyCustomStatuses,
                                 onPlayerTagClick = { onSwitchAuthorProfile("ronnie") }
                             )
+
+                            // 2. Detalles del perfil: Afinidad, estado de ruta y acceso rápido al mapa de ruta
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = palette.surfaceVariant,
+                                border = BorderStroke(1.dp, compAccent.copy(alpha = 0.28f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = "Afinidad: Nv.${progress.affinityLevel}",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                            color = palette.textPrimary
+                                        )
+                                        Text(
+                                            text = if (progress.trueRouteCompleted) "Ruta completada ♡" else "Ruta en curso",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = compAccent
+                                        )
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    Button(
+                                        onClick = { onOpenStoryRoute(comp.id) },
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("btn_boy_profile_open_route_${comp.id}"),
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = compAccent,
+                                            contentColor = Color.White
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.AutoStories,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(
+                                            text = if (progress.completedEpisodes.isNotEmpty()) "Continuar" else "Ver ruta",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+
+                            // 3. Notificaciones y pendientes debajo de los detalles del perfil
+                            val pendingNotifs = remember(comp.id, user.activeCompanionId, orders, tweets, calendarState, cycleState) {
+                                buildBoyPendingNotifications(
+                                    boyId = comp.id,
+                                    isActiveCompanion = user.activeCompanionId == comp.id,
+                                    orders = orders,
+                                    tweets = tweets,
+                                    calendarState = calendarState,
+                                    cycleState = cycleState
+                                )
+                            }
+                            if (pendingNotifs.isNotEmpty()) {
+                                BoyPendingNotificationsCard(
+                                    boyName = comp.name,
+                                    accentColor = compAccent,
+                                    items = pendingNotifs,
+                                    acknowledgedIds = acknowledgedNotificationIds,
+                                    onToggleAcknowledge = onToggleNotificationAck
+                                )
+                            }
 
                             if (canSuggestAvatar) {
                                 Spacer(Modifier.height(4.dp))
@@ -1232,6 +1572,112 @@ private fun AuthorProfileModalDialog(
                                     textAlign = TextAlign.Center
                                 )
                             }
+
+                            HorizontalDivider(color = palette.border.copy(alpha = 0.6f))
+
+                            if (canSuggestBanner) {
+                                Text(
+                                    text = "Recomendar Banner (Af. Nv.${progress.affinityLevel} > 7):",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = compAccent
+                                )
+
+                                val bannerPresetOptions = remember(comp.id, user.unlockedCGs) {
+                                    buildList {
+                                        add(Triple("Original", "preset:default", comp.bannerRes ?: R.drawable.img_jasper_banner))
+                                        user.unlockedCGs.distinct().forEach { cgId ->
+                                            val cgComp = CompanionsCatalog.byId(cgId.removeSuffix("_true_cg"))
+                                            add(
+                                                Triple(
+                                                    "CG ${cgComp.name}",
+                                                    "cg:$cgId",
+                                                    cgComp.trueCgRes ?: R.drawable.img_cg_jasper_beloved
+                                                )
+                                            )
+                                        }
+                                        if (user.unlockedCGs.none { it == "${comp.id}_true_cg" }) {
+                                            add(
+                                                Triple(
+                                                    "CG Historia",
+                                                    "cg:beloved",
+                                                    comp.trueCgRes ?: R.drawable.img_cg_jasper_beloved
+                                                )
+                                            )
+                                        }
+                                        val studyRes = comp.studyRes
+                                        if (studyRes != null) {
+                                            add(Triple("Estudio", "cg:study", studyRes))
+                                        }
+                                        add(Triple("Escena VN", "cg:vn", comp.vnPortraitRes))
+                                        add(Triple("Habitación", "cg:room", R.drawable.img_my_room_scene))
+                                    }
+                                }
+
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(bannerPresetOptions, key = { it.second }) { (label, key, resId) ->
+                                        val isSelected = customBanner == key || (customBanner.isNullOrBlank() && key == "preset:default")
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .clickable { onSetBoyBanner(comp.id, if (key == "preset:default") "" else key) }
+                                                .padding(2.dp)
+                                                .testTag("btn_boy_banner_opt_$key")
+                                        ) {
+                                            Surface(
+                                                shape = RoundedCornerShape(12.dp),
+                                                border = BorderStroke(if (isSelected) 2.dp else 1.dp, if (isSelected) compAccent else palette.border),
+                                                modifier = Modifier
+                                                    .width(86.dp)
+                                                    .height(50.dp)
+                                            ) {
+                                                Image(
+                                                    painter = painterResource(id = resId),
+                                                    contentDescription = label,
+                                                    modifier = Modifier.fillMaxSize(),
+                                                    contentScale = ContentScale.Crop
+                                                )
+                                            }
+                                            Spacer(Modifier.height(2.dp))
+                                            Text(label, style = MaterialTheme.typography.labelSmall, color = if (isSelected) compAccent else palette.textSecondary, maxLines = 1)
+                                        }
+                                    }
+                                }
+
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            bannerPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("btn_boy_banner_gallery_${comp.id}"),
+                                        shape = RoundedCornerShape(14.dp)
+                                    ) {
+                                        Icon(Icons.Filled.Image, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Banner de galería")
+                                    }
+                                    if (!customBanner.isNullOrBlank()) {
+                                        OutlinedButton(
+                                            onClick = { onSetBoyBanner(comp.id, "") },
+                                            modifier = Modifier.heightIn(min = 48.dp),
+                                            shape = RoundedCornerShape(14.dp)
+                                        ) {
+                                            Text("Original", color = MaterialTheme.colorScheme.error)
+                                        }
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    text = "Alcanza más de Afinidad Nv. 7 (Nv. 8+) con ${comp.name} para recomendarle un banner de CGs o galería ♡",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textSecondary,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
                         }
                     }
                 } else if (npc != null) {
@@ -1242,25 +1688,53 @@ private fun AuthorProfileModalDialog(
                         colors = CardDefaults.cardColors(containerColor = palette.surface),
                         border = BorderStroke(1.dp, npcAccent)
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(18.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = npcAccent.copy(alpha = 0.2f),
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Box(
                                 modifier = Modifier
-                                    .size(96.dp)
-                                    .border(3.dp, npcAccent, CircleShape)
+                                    .fillMaxWidth()
+                                    .height(170.dp)
                             ) {
-                                Image(painter = painterResource(id = npc.avatarRes), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                Image(
+                                    painter = painterResource(id = npc.bannerRes ?: R.drawable.img_my_room_scene),
+                                    contentDescription = "Banner de ${npc.name}",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(126.dp)
+                                        .align(Alignment.TopCenter),
+                                    contentScale = ContentScale.Crop
+                                )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = palette.surface,
+                                    shadowElevation = 3.dp,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .size(96.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = npcAccent.copy(alpha = 0.2f),
+                                            modifier = Modifier
+                                                .size(88.dp)
+                                                .border(3.dp, npcAccent, CircleShape)
+                                        ) {
+                                            Image(painter = painterResource(id = npc.avatarRes), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                        }
+                                    }
+                                }
                             }
-                            Text(npc.name, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = npcAccent)
-                            Text(npc.role, style = MaterialTheme.typography.labelLarge, color = palette.textSecondary)
-                            Text(npc.bio, style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary, textAlign = TextAlign.Center)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 18.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(npc.name, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = npcAccent)
+                                Text(npc.role, style = MaterialTheme.typography.labelLarge, color = palette.textSecondary)
+                                Text(npc.bio, style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary, textAlign = TextAlign.Center)
+                            }
                         }
                     }
                 }
@@ -1511,7 +1985,16 @@ private fun MyworldPostComposerDialog(
 @Composable
 private fun MyworldAdminStudioDialog(
     onDismiss: () -> Unit,
-    onPublish: (authorId: String, authorType: String, body: String, tag: String, images: List<String>, replyOptions: List<String>, replyAffinities: List<Long>) -> Unit
+    onPublish: (
+        authorId: String,
+        authorType: String,
+        body: String,
+        tag: String,
+        images: List<String>,
+        replyOptions: List<String>,
+        replyAffinities: List<Long>,
+        scriptedReplies: List<ScriptedReplyRule>
+    ) -> Unit
 ) {
     val palette = LocalRonniepadPalette.current
     var selectedAuthorId by remember { mutableStateOf("jasper") }
@@ -1525,6 +2008,7 @@ private fun MyworldAdminStudioDialog(
     var aff2 by remember { mutableStateOf("15") }
     var opt3 by remember { mutableStateOf("") }
     var aff3 by remember { mutableStateOf("10") }
+    var scriptedReplies by remember { mutableStateOf<List<ScriptedReplyRule>>(emptyList()) }
 
     val authors = remember {
         CompanionsCatalog.companions.map { Triple(it.id, "boy", it.name) } +
@@ -1549,7 +2033,7 @@ private fun MyworldAdminStudioDialog(
                         icon = Icons.Filled.AdminPanelSettings,
                         title = "Admin Feed Studio",
                         accentColor = palette.primary,
-                        subtitle = "Publica tweets como cualquier chico o NPC"
+                        subtitle = "Publica tweets e hilos automáticos"
                     )
                 }
 
@@ -1621,6 +2105,16 @@ private fun MyworldAdminStudioDialog(
                 }
 
                 item {
+                    val activeOpts = listOf(opt1.trim(), opt2.trim(), opt3.trim()).filter { it.isNotBlank() }
+                    ScriptedRepliesAdminEditor(
+                        availableAuthors = authors,
+                        hasReplyOptions = if (selectedAuthorType == "boy") activeOpts else emptyList(),
+                        rules = scriptedReplies,
+                        onRulesChange = { scriptedReplies = it }
+                    )
+                }
+
+                item {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
                             Text("Cancelar")
@@ -1630,7 +2124,7 @@ private fun MyworldAdminStudioDialog(
                                 if (body.isNotBlank()) {
                                     val rOpts = listOf(opt1.trim(), opt2.trim(), opt3.trim()).filter { it.isNotBlank() }
                                     val rAffs = listOf(aff1.toLongOrNull() ?: 20L, aff2.toLongOrNull() ?: 15L, aff3.toLongOrNull() ?: 10L).take(rOpts.size)
-                                    onPublish(selectedAuthorId, selectedAuthorType, body, tag, emptyList(), rOpts, rAffs)
+                                    onPublish(selectedAuthorId, selectedAuthorType, body, tag, emptyList(), rOpts, rAffs, scriptedReplies)
                                 }
                             },
                             enabled = body.isNotBlank(),
